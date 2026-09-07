@@ -14,7 +14,9 @@ def test_source_keys_are_scoped_to_the_endpoint_context():
         "driver_number": 12,
         "lap_number": 3,
     }
-    assert source_key("car_data", {"session_key": 10, "driver_number": 12, "date": "2025-01-01"}) == {
+    assert source_key(
+        "car_data", {"session_key": 10, "driver_number": 12, "date": "2025-01-01"}
+    ) == {
         "session_key": 10,
         "driver_number": 12,
         "date": "2025-01-01",

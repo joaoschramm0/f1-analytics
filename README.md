@@ -39,6 +39,15 @@ python -m f1_analytics.cli treat
 
 O pipeline grava as respostas completas no schema `raw`, os dados tipados no schema `core` e as métricas no schema `mart`.
 
+## Qualidade de código
+
+Validar com Ruff:
+
+```bash
+ruff check src tests
+ruff format --check src tests
+```
+
 ## Testes
 
 Testes unitários:

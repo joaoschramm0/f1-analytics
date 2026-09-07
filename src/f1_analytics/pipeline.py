@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from .raw_store import RawStore
 from .source import FetchResult, OpenF1Client
@@ -47,7 +48,9 @@ class IngestionPipeline:
             if attempt.payload is not None and attempt.status is not None and attempt.status < 400:
                 final_response_id = response_id
         if result.successful and final_response_id is not None:
-            return result, self.store.ingest_records(final_response_id, request.endpoint, result.payload)
+            return result, self.store.ingest_records(
+                final_response_id, request.endpoint, result.payload
+            )
         return result, 0
 
     @staticmethod
@@ -55,7 +58,9 @@ class IngestionPipeline:
         last = result.attempts[-1]
         return last.error or f"HTTP {last.status}"
 
-    def ingest_requests(self, requests: Iterable[RequestSpec], scope: Mapping[str, Any] | None = None) -> IngestionSummary:
+    def ingest_requests(
+        self, requests: Iterable[RequestSpec], scope: Mapping[str, Any] | None = None
+    ) -> IngestionSummary:
         requests = list(requests)
         run_id = self.store.start_run(dict(scope or {}))
         successful = failed = records = 0
@@ -69,7 +74,9 @@ class IngestionPipeline:
                 failed += 1
                 errors.append(f"{request.endpoint}: {self._result_error(result)}")
         status = "completed" if not errors else "completed_with_errors"
-        self.store.finish_run(run_id, status, len(requests), successful, failed, records, "; ".join(errors) or None)
+        self.store.finish_run(
+            run_id, status, len(requests), successful, failed, records, "; ".join(errors) or None
+        )
         return IngestionSummary(str(run_id), len(requests), successful, failed, records)
 
     def ingest_meeting(self, meeting_key: int) -> IngestionSummary:
@@ -97,11 +104,13 @@ class IngestionPipeline:
 
         circuit_url = meeting.get("circuit_info_url") if isinstance(meeting, dict) else None
         if circuit_url:
-            execute(RequestSpec(
-                "circuit_info",
-                {"circuit_key": meeting.get("circuit_key"), "year": meeting.get("year")},
-                circuit_url,
-            ))
+            execute(
+                RequestSpec(
+                    "circuit_info",
+                    {"circuit_key": meeting.get("circuit_key"), "year": meeting.get("year")},
+                    circuit_url,
+                )
+            )
 
         for session in sessions:
             if not isinstance(session, dict) or session.get("session_key") is None:
@@ -125,9 +134,19 @@ class IngestionPipeline:
             for driver in drivers if isinstance(drivers, list) else []:
                 if isinstance(driver, dict) and driver.get("driver_number") is not None:
                     number = driver["driver_number"]
-                    execute(RequestSpec("car_data", {"session_key": session_key, "driver_number": number}))
-                    execute(RequestSpec("location", {"session_key": session_key, "driver_number": number}))
+                    execute(
+                        RequestSpec(
+                            "car_data", {"session_key": session_key, "driver_number": number}
+                        )
+                    )
+                    execute(
+                        RequestSpec(
+                            "location", {"session_key": session_key, "driver_number": number}
+                        )
+                    )
 
         status = "completed" if not errors else "completed_with_errors"
-        self.store.finish_run(run_id, status, requested, successful, failed, records, "; ".join(errors) or None)
+        self.store.finish_run(
+            run_id, status, requested, successful, failed, records, "; ".join(errors) or None
+        )
         return IngestionSummary(str(run_id), requested, successful, failed, records)

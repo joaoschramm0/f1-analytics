@@ -3,13 +3,12 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 import psycopg
 from psycopg.types.json import Jsonb
-
 
 PIPELINE_VERSION = "0.1.0"
 
@@ -40,8 +39,11 @@ def source_key(endpoint: str, record: dict[str, Any]) -> dict[str, Any]:
         "pit": ("session_key", "driver_number", "lap_number", "date"),
         "race_control": ("session_key", "date", "message"),
         "overtakes": (
-            "session_key", "date", "overtaking_driver_number",
-            "overtaken_driver_number", "position",
+            "session_key",
+            "date",
+            "overtaking_driver_number",
+            "overtaken_driver_number",
+            "position",
         ),
         "championship_drivers": ("session_key", "driver_number"),
         "championship_teams": ("session_key", "team_name"),
@@ -49,12 +51,15 @@ def source_key(endpoint: str, record: dict[str, Any]) -> dict[str, Any]:
         "circuit_info": ("circuit_key", "year"),
     }
     if endpoint == "circuit_info":
-        return {"circuit_key": record.get("circuit_key", record.get("circuitKey")), "year": record.get("year")}
+        return {
+            "circuit_key": record.get("circuit_key", record.get("circuitKey")),
+            "year": record.get("year"),
+        }
     fields = keys.get(endpoint)
     if fields is None:
         fields = tuple(sorted(record))
     result = {field: record.get(field) for field in fields}
-    if endpoint == "race_control" and record.get("message"): 
+    if endpoint == "race_control" and record.get("message"):
         result["message_hash"] = hashlib.sha256(record["message"].encode()).hexdigest()
         result.pop("message", None)
     return result
@@ -65,7 +70,7 @@ class RawStore:
         self.connection = connection
 
     @classmethod
-    def from_dsn(cls, dsn: str) -> "RawStore":
+    def from_dsn(cls, dsn: str) -> RawStore:
         return cls(psycopg.connect(dsn))
 
     def close(self) -> None:
@@ -79,7 +84,7 @@ class RawStore:
 
     def start_run(self, scope: dict[str, Any] | None = None) -> uuid.UUID:
         run_id = uuid.uuid4()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         with self.connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -116,8 +121,14 @@ class RawStore:
                  WHERE run_id = %s
                 """,
                 (
-                    datetime.now(timezone.utc), status, requested, successful,
-                    failed, processed_records, error_message, run_id,
+                    datetime.now(UTC),
+                    status,
+                    requested,
+                    successful,
+                    failed,
+                    processed_records,
+                    error_message,
+                    run_id,
                 ),
             )
         self.connection.commit()
@@ -137,7 +148,9 @@ class RawStore:
     ) -> int:
         payload_hash = sha256_json(payload) if payload is not None else None
         request_fingerprint = sha256_json({"endpoint": endpoint, "params": request_params})
-        record_count = len(payload) if isinstance(payload, list) else (1 if payload is not None else 0)
+        record_count = (
+            len(payload) if isinstance(payload, list) else (1 if payload is not None else 0)
+        )
         with self.connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -150,10 +163,19 @@ class RawStore:
                 RETURNING response_id
                 """,
                 (
-                    run_id, endpoint, request_url, Jsonb(request_params),
-                    request_fingerprint, attempt, http_status, fetched_at,
-                    latency_ms, Jsonb(payload) if payload is not None else None,
-                    payload_hash, record_count, error_message,
+                    run_id,
+                    endpoint,
+                    request_url,
+                    Jsonb(request_params),
+                    request_fingerprint,
+                    attempt,
+                    http_status,
+                    fetched_at,
+                    latency_ms,
+                    Jsonb(payload) if payload is not None else None,
+                    payload_hash,
+                    record_count,
+                    error_message,
                 ),
             )
             response_id = cursor.fetchone()[0]
@@ -181,8 +203,12 @@ class RawStore:
                     RETURNING record_id
                     """,
                     (
-                        endpoint, Jsonb(key), key_hash, Jsonb(record), record_hash,
-                        datetime.now(timezone.utc),
+                        endpoint,
+                        Jsonb(key),
+                        key_hash,
+                        Jsonb(record),
+                        record_hash,
+                        datetime.now(UTC),
                     ),
                 )
                 record_id = cursor.fetchone()[0]
@@ -235,7 +261,12 @@ class RawStore:
         return grouped
 
     def count(self, table: str) -> int:
-        allowed = {"raw.ingestion_runs", "raw.api_responses", "raw.api_records", "raw.response_records"}
+        allowed = {
+            "raw.ingestion_runs",
+            "raw.api_responses",
+            "raw.api_records",
+            "raw.response_records",
+        }
         if table not in allowed:
             raise ValueError(f"Tabela não permitida: {table}")
         with self.connection.cursor() as cursor:
