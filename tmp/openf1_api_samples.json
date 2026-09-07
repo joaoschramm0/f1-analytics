@@ -1,0 +1,2134 @@
+{
+  "source": "https://api.openf1.org/v1",
+  "generated_at": "2026-09-07T17:41:17.634194+00:00",
+  "pandas_version": "3.0.5",
+  "endpoints": {
+    "meetings": {
+      "request": {
+        "url": "https://api.openf1.org/v1/meetings?year=2023&country_name=Singapore",
+        "params": {
+          "year": 2023,
+          "country_name": "Singapore"
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 1,
+        "columns": [
+          "meeting_key",
+          "meeting_name",
+          "meeting_official_name",
+          "location",
+          "country_key",
+          "country_code",
+          "country_name",
+          "country_flag",
+          "circuit_key",
+          "circuit_short_name",
+          "circuit_type",
+          "circuit_info_url",
+          "circuit_image",
+          "gmt_offset",
+          "date_start",
+          "date_end",
+          "year",
+          "is_cancelled"
+        ],
+        "pandas_dtypes": {
+          "meeting_key": "int64",
+          "meeting_name": "str",
+          "meeting_official_name": "str",
+          "location": "str",
+          "country_key": "int64",
+          "country_code": "str",
+          "country_name": "str",
+          "country_flag": "str",
+          "circuit_key": "int64",
+          "circuit_short_name": "str",
+          "circuit_type": "str",
+          "circuit_info_url": "str",
+          "circuit_image": "str",
+          "gmt_offset": "str",
+          "date_start": "str",
+          "date_end": "str",
+          "year": "int64",
+          "is_cancelled": "bool"
+        },
+        "nullable_columns": []
+      },
+      "data": [
+        {
+          "meeting_key": 1219,
+          "meeting_name": "Singapore Grand Prix",
+          "meeting_official_name": "FORMULA 1 SINGAPORE AIRLINES SINGAPORE GRAND PRIX 2023 ",
+          "location": "Marina Bay",
+          "country_key": 157,
+          "country_code": "SGP",
+          "country_name": "Singapore",
+          "country_flag": "https://media.formula1.com/content/dam/fom-website/2018-redesign-assets/Flags%2016x9/singapore-flag.png",
+          "circuit_key": 61,
+          "circuit_short_name": "Singapore",
+          "circuit_type": "Temporary - Street",
+          "circuit_info_url": "https://api.multiviewer.app/api/v1/circuits/61/2023",
+          "circuit_image": "https://media.formula1.com/content/dam/fom-website/2018-redesign-assets/Track%20icons%204x3/Singapore%20carbon.png",
+          "gmt_offset": "08:00:00",
+          "date_start": "2023-09-15T09:30:00+00:00",
+          "date_end": "2023-09-17T14:00:00+00:00",
+          "year": 2023,
+          "is_cancelled": false
+        }
+      ]
+    },
+    "sessions": {
+      "request": {
+        "url": "https://api.openf1.org/v1/sessions?meeting_key=1219",
+        "params": {
+          "meeting_key": 1219
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 5,
+        "columns": [
+          "session_key",
+          "session_type",
+          "session_name",
+          "date_start",
+          "date_end",
+          "meeting_key",
+          "circuit_key",
+          "circuit_short_name",
+          "country_key",
+          "country_code",
+          "country_name",
+          "location",
+          "gmt_offset",
+          "year",
+          "is_cancelled"
+        ],
+        "pandas_dtypes": {
+          "session_key": "int64",
+          "session_type": "str",
+          "session_name": "str",
+          "date_start": "str",
+          "date_end": "str",
+          "meeting_key": "int64",
+          "circuit_key": "int64",
+          "circuit_short_name": "str",
+          "country_key": "int64",
+          "country_code": "str",
+          "country_name": "str",
+          "location": "str",
+          "gmt_offset": "str",
+          "year": "int64",
+          "is_cancelled": "bool"
+        },
+        "nullable_columns": []
+      },
+      "data": [
+        {
+          "session_key": 9158,
+          "session_type": "Practice",
+          "session_name": "Practice 1",
+          "date_start": "2023-09-15T09:30:00+00:00",
+          "date_end": "2023-09-15T10:30:00+00:00",
+          "meeting_key": 1219,
+          "circuit_key": 61,
+          "circuit_short_name": "Singapore",
+          "country_key": 157,
+          "country_code": "SGP",
+          "country_name": "Singapore",
+          "location": "Marina Bay",
+          "gmt_offset": "08:00:00",
+          "year": 2023,
+          "is_cancelled": false
+        },
+        {
+          "session_key": 9159,
+          "session_type": "Practice",
+          "session_name": "Practice 2",
+          "date_start": "2023-09-15T13:00:00+00:00",
+          "date_end": "2023-09-15T14:00:00+00:00",
+          "meeting_key": 1219,
+          "circuit_key": 61,
+          "circuit_short_name": "Singapore",
+          "country_key": 157,
+          "country_code": "SGP",
+          "country_name": "Singapore",
+          "location": "Marina Bay",
+          "gmt_offset": "08:00:00",
+          "year": 2023,
+          "is_cancelled": false
+        },
+        {
+          "session_key": 9160,
+          "session_type": "Practice",
+          "session_name": "Practice 3",
+          "date_start": "2023-09-16T09:30:00+00:00",
+          "date_end": "2023-09-16T10:30:00+00:00",
+          "meeting_key": 1219,
+          "circuit_key": 61,
+          "circuit_short_name": "Singapore",
+          "country_key": 157,
+          "country_code": "SGP",
+          "country_name": "Singapore",
+          "location": "Marina Bay",
+          "gmt_offset": "08:00:00",
+          "year": 2023,
+          "is_cancelled": false
+        },
+        {
+          "session_key": 9161,
+          "session_type": "Qualifying",
+          "session_name": "Qualifying",
+          "date_start": "2023-09-16T13:00:00+00:00",
+          "date_end": "2023-09-16T14:00:00+00:00",
+          "meeting_key": 1219,
+          "circuit_key": 61,
+          "circuit_short_name": "Singapore",
+          "country_key": 157,
+          "country_code": "SGP",
+          "country_name": "Singapore",
+          "location": "Marina Bay",
+          "gmt_offset": "08:00:00",
+          "year": 2023,
+          "is_cancelled": false
+        },
+        {
+          "session_key": 9165,
+          "session_type": "Race",
+          "session_name": "Race",
+          "date_start": "2023-09-17T12:00:00+00:00",
+          "date_end": "2023-09-17T14:00:00+00:00",
+          "meeting_key": 1219,
+          "circuit_key": 61,
+          "circuit_short_name": "Singapore",
+          "country_key": 157,
+          "country_code": "SGP",
+          "country_name": "Singapore",
+          "location": "Marina Bay",
+          "gmt_offset": "08:00:00",
+          "year": 2023,
+          "is_cancelled": false
+        }
+      ]
+    },
+    "drivers": {
+      "request": {
+        "url": "https://api.openf1.org/v1/drivers?session_key=9158",
+        "params": {
+          "session_key": 9158
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 20,
+        "columns": [
+          "meeting_key",
+          "session_key",
+          "driver_number",
+          "broadcast_name",
+          "full_name",
+          "name_acronym",
+          "team_name",
+          "team_colour",
+          "first_name",
+          "last_name",
+          "headshot_url",
+          "country_code"
+        ],
+        "pandas_dtypes": {
+          "meeting_key": "int64",
+          "session_key": "int64",
+          "driver_number": "int64",
+          "broadcast_name": "str",
+          "full_name": "str",
+          "name_acronym": "str",
+          "team_name": "str",
+          "team_colour": "str",
+          "first_name": "str",
+          "last_name": "str",
+          "headshot_url": "str",
+          "country_code": "str"
+        },
+        "nullable_columns": [
+          "headshot_url"
+        ]
+      },
+      "data": [
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 1,
+          "broadcast_name": "M VERSTAPPEN",
+          "full_name": "Max VERSTAPPEN",
+          "name_acronym": "VER",
+          "team_name": "Red Bull Racing",
+          "team_colour": "3671C6",
+          "first_name": "Max",
+          "last_name": "Verstappen",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/M/MAXVER01_Max_Verstappen/maxver01.png.transform/1col/image.png",
+          "country_code": "NED"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 2,
+          "broadcast_name": "L SARGEANT",
+          "full_name": "Logan SARGEANT",
+          "name_acronym": "SAR",
+          "team_name": "Williams",
+          "team_colour": "37BEDD",
+          "first_name": "Logan",
+          "last_name": "Sargeant",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/L/LOGSAR01_Logan_Sargeant/logsar01.png.transform/1col/image.png",
+          "country_code": "USA"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 4,
+          "broadcast_name": "L NORRIS",
+          "full_name": "Lando NORRIS",
+          "name_acronym": "NOR",
+          "team_name": "McLaren",
+          "team_colour": "F58020",
+          "first_name": "Lando",
+          "last_name": "Norris",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/L/LANNOR01_Lando_Norris/lannor01.png.transform/1col/image.png",
+          "country_code": "GBR"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 10,
+          "broadcast_name": "P GASLY",
+          "full_name": "Pierre GASLY",
+          "name_acronym": "GAS",
+          "team_name": "Alpine",
+          "team_colour": "2293D1",
+          "first_name": "Pierre",
+          "last_name": "Gasly",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/P/PIEGAS01_Pierre_Gasly/piegas01.png.transform/1col/image.png",
+          "country_code": "FRA"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 11,
+          "broadcast_name": "S PEREZ",
+          "full_name": "Sergio PEREZ",
+          "name_acronym": "PER",
+          "team_name": "Red Bull Racing",
+          "team_colour": "3671C6",
+          "first_name": "Sergio",
+          "last_name": "Perez",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/S/SERPER01_Sergio_Perez/serper01.png.transform/1col/image.png",
+          "country_code": "MEX"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 14,
+          "broadcast_name": "F ALONSO",
+          "full_name": "Fernando ALONSO",
+          "name_acronym": "ALO",
+          "team_name": "Aston Martin",
+          "team_colour": "358C75",
+          "first_name": "Fernando",
+          "last_name": "Alonso",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/F/FERALO01_Fernando_Alonso/feralo01.png.transform/1col/image.png",
+          "country_code": "ESP"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 16,
+          "broadcast_name": "C LECLERC",
+          "full_name": "Charles LECLERC",
+          "name_acronym": "LEC",
+          "team_name": "Ferrari",
+          "team_colour": "F91536",
+          "first_name": "Charles",
+          "last_name": "Leclerc",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/C/CHALEC01_Charles_Leclerc/chalec01.png.transform/1col/image.png",
+          "country_code": "MON"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 18,
+          "broadcast_name": "L STROLL",
+          "full_name": "Lance STROLL",
+          "name_acronym": "STR",
+          "team_name": "Aston Martin",
+          "team_colour": "358C75",
+          "first_name": "Lance",
+          "last_name": "Stroll",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/L/LANSTR01_Lance_Stroll/lanstr01.png.transform/1col/image.png",
+          "country_code": "CAN"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 20,
+          "broadcast_name": "K MAGNUSSEN",
+          "full_name": "Kevin MAGNUSSEN",
+          "name_acronym": "MAG",
+          "team_name": "Haas F1 Team",
+          "team_colour": "B6BABD",
+          "first_name": "Kevin",
+          "last_name": "Magnussen",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/K/KEVMAG01_Kevin_Magnussen/kevmag01.png.transform/1col/image.png",
+          "country_code": "DEN"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 22,
+          "broadcast_name": "Y TSUNODA",
+          "full_name": "Yuki TSUNODA",
+          "name_acronym": "TSU",
+          "team_name": "AlphaTauri",
+          "team_colour": "5E8FAA",
+          "first_name": "Yuki",
+          "last_name": "Tsunoda",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/Y/YUKTSU01_Yuki_Tsunoda/yuktsu01.png.transform/1col/image.png",
+          "country_code": "JPN"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 23,
+          "broadcast_name": "A ALBON",
+          "full_name": "Alexander ALBON",
+          "name_acronym": "ALB",
+          "team_name": "Williams",
+          "team_colour": "37BEDD",
+          "first_name": "Alexander",
+          "last_name": "Albon",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/A/ALEALB01_Alexander_Albon/alealb01.png.transform/1col/image.png",
+          "country_code": "THA"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 24,
+          "broadcast_name": "G ZHOU",
+          "full_name": "ZHOU Guanyu",
+          "name_acronym": "ZHO",
+          "team_name": "Alfa Romeo",
+          "team_colour": "C92D4B",
+          "first_name": "Guanyu",
+          "last_name": "Zhou",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/G/GUAZHO01_Guanyu_Zhou/guazho01.png.transform/1col/image.png",
+          "country_code": "CHN"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 27,
+          "broadcast_name": "N HULKENBERG",
+          "full_name": "Nico HULKENBERG",
+          "name_acronym": "HUL",
+          "team_name": "Haas F1 Team",
+          "team_colour": "B6BABD",
+          "first_name": "Nico",
+          "last_name": "Hulkenberg",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/N/NICHUL01_Nico_Hulkenberg/nichul01.png.transform/1col/image.png",
+          "country_code": "GER"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 31,
+          "broadcast_name": "E OCON",
+          "full_name": "Esteban OCON",
+          "name_acronym": "OCO",
+          "team_name": "Alpine",
+          "team_colour": "2293D1",
+          "first_name": "Esteban",
+          "last_name": "Ocon",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/E/ESTOCO01_Esteban_Ocon/estoco01.png.transform/1col/image.png",
+          "country_code": "FRA"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 40,
+          "broadcast_name": "L LAWSON",
+          "full_name": "Liam LAWSON",
+          "name_acronym": "LAW",
+          "team_name": "AlphaTauri",
+          "team_colour": "5E8FAA",
+          "first_name": "Liam",
+          "last_name": "Lawson",
+          "headshot_url": null,
+          "country_code": "NZL"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 44,
+          "broadcast_name": "L HAMILTON",
+          "full_name": "Lewis HAMILTON",
+          "name_acronym": "HAM",
+          "team_name": "Mercedes",
+          "team_colour": "6CD3BF",
+          "first_name": "Lewis",
+          "last_name": "Hamilton",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/L/LEWHAM01_Lewis_Hamilton/lewham01.png.transform/1col/image.png",
+          "country_code": "GBR"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 55,
+          "broadcast_name": "C SAINZ",
+          "full_name": "Carlos SAINZ",
+          "name_acronym": "SAI",
+          "team_name": "Ferrari",
+          "team_colour": "F91536",
+          "first_name": "Carlos",
+          "last_name": "Sainz",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/C/CARSAI01_Carlos_Sainz/carsai01.png.transform/1col/image.png",
+          "country_code": "ESP"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 63,
+          "broadcast_name": "G RUSSELL",
+          "full_name": "George RUSSELL",
+          "name_acronym": "RUS",
+          "team_name": "Mercedes",
+          "team_colour": "6CD3BF",
+          "first_name": "George",
+          "last_name": "Russell",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/G/GEORUS01_George_Russell/georus01.png.transform/1col/image.png",
+          "country_code": "GBR"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 77,
+          "broadcast_name": "V BOTTAS",
+          "full_name": "Valtteri BOTTAS",
+          "name_acronym": "BOT",
+          "team_name": "Alfa Romeo",
+          "team_colour": "C92D4B",
+          "first_name": "Valtteri",
+          "last_name": "Bottas",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/V/VALBOT01_Valtteri_Bottas/valbot01.png.transform/1col/image.png",
+          "country_code": "FIN"
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9158,
+          "driver_number": 81,
+          "broadcast_name": "O PIASTRI",
+          "full_name": "Oscar PIASTRI",
+          "name_acronym": "PIA",
+          "team_name": "McLaren",
+          "team_colour": "F58020",
+          "first_name": "Oscar",
+          "last_name": "Piastri",
+          "headshot_url": "https://www.formula1.com/content/dam/fom-website/drivers/O/OSCPIA01_Oscar_Piastri/oscpia01.png.transform/1col/image.png",
+          "country_code": "AUS"
+        }
+      ]
+    },
+    "laps": {
+      "request": {
+        "url": "https://api.openf1.org/v1/laps?session_key=9161&driver_number=63&lap_number=8",
+        "params": {
+          "session_key": 9161,
+          "driver_number": 63,
+          "lap_number": 8
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 1,
+        "columns": [
+          "meeting_key",
+          "session_key",
+          "driver_number",
+          "lap_number",
+          "date_start",
+          "duration_sector_1",
+          "duration_sector_2",
+          "duration_sector_3",
+          "i1_speed",
+          "i2_speed",
+          "is_pit_out_lap",
+          "lap_duration",
+          "segments_sector_1",
+          "segments_sector_2",
+          "segments_sector_3",
+          "st_speed"
+        ],
+        "pandas_dtypes": {
+          "meeting_key": "int64",
+          "session_key": "int64",
+          "driver_number": "int64",
+          "lap_number": "int64",
+          "date_start": "str",
+          "duration_sector_1": "float64",
+          "duration_sector_2": "float64",
+          "duration_sector_3": "float64",
+          "i1_speed": "int64",
+          "i2_speed": "int64",
+          "is_pit_out_lap": "bool",
+          "lap_duration": "float64",
+          "segments_sector_1": "object",
+          "segments_sector_2": "object",
+          "segments_sector_3": "object",
+          "st_speed": "int64"
+        },
+        "nullable_columns": []
+      },
+      "data": [
+        {
+          "meeting_key": 1219,
+          "session_key": 9161,
+          "driver_number": 63,
+          "lap_number": 8,
+          "date_start": "2023-09-16T13:59:07.606000+00:00",
+          "duration_sector_1": 26.966,
+          "duration_sector_2": 38.657,
+          "duration_sector_3": 26.12,
+          "i1_speed": 307,
+          "i2_speed": 277,
+          "is_pit_out_lap": false,
+          "lap_duration": 91.743,
+          "segments_sector_1": [
+            2049,
+            2049,
+            2049,
+            2051,
+            2049,
+            2051,
+            2049,
+            2049
+          ],
+          "segments_sector_2": [
+            2049,
+            2049,
+            2049,
+            2049,
+            2049,
+            2049,
+            2049,
+            2049
+          ],
+          "segments_sector_3": [
+            2049,
+            2049,
+            2049,
+            2049,
+            2049,
+            2049,
+            2049
+          ],
+          "st_speed": 298
+        }
+      ]
+    },
+    "car_data": {
+      "request": {
+        "url": "https://api.openf1.org/v1/car_data?driver_number=55&session_key=9159&speed%3E=315",
+        "params": {
+          "driver_number": 55,
+          "session_key": 9159,
+          "speed>=": 315
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 2,
+        "columns": [
+          "date",
+          "session_key",
+          "meeting_key",
+          "driver_number",
+          "n_gear",
+          "speed",
+          "drs",
+          "throttle",
+          "brake",
+          "rpm"
+        ],
+        "pandas_dtypes": {
+          "date": "str",
+          "session_key": "int64",
+          "meeting_key": "int64",
+          "driver_number": "int64",
+          "n_gear": "int64",
+          "speed": "int64",
+          "drs": "int64",
+          "throttle": "int64",
+          "brake": "int64",
+          "rpm": "int64"
+        },
+        "nullable_columns": []
+      },
+      "data": [
+        {
+          "date": "2023-09-15T13:08:19.923000+00:00",
+          "session_key": 9159,
+          "meeting_key": 1219,
+          "driver_number": 55,
+          "n_gear": 8,
+          "speed": 315,
+          "drs": 12,
+          "throttle": 99,
+          "brake": 0,
+          "rpm": 11141
+        },
+        {
+          "date": "2023-09-15T13:35:41.808000+00:00",
+          "session_key": 9159,
+          "speed": 315,
+          "n_gear": 8,
+          "meeting_key": 1219,
+          "driver_number": 55,
+          "drs": 8,
+          "throttle": 57,
+          "brake": 100,
+          "rpm": 11023
+        }
+      ]
+    },
+    "location": {
+      "request": {
+        "url": "https://api.openf1.org/v1/location?session_key=9161&driver_number=81&date%3E=2023-09-16T13%3A03%3A35.200&date%3C=2023-09-16T13%3A03%3A35.800",
+        "params": {
+          "session_key": 9161,
+          "driver_number": 81,
+          "date>=": "2023-09-16T13:03:35.200",
+          "date<=": "2023-09-16T13:03:35.800"
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 2,
+        "columns": [
+          "date",
+          "session_key",
+          "z",
+          "x",
+          "meeting_key",
+          "driver_number",
+          "y"
+        ],
+        "pandas_dtypes": {
+          "date": "str",
+          "session_key": "int64",
+          "z": "int64",
+          "x": "int64",
+          "meeting_key": "int64",
+          "driver_number": "int64",
+          "y": "int64"
+        },
+        "nullable_columns": []
+      },
+      "data": [
+        {
+          "date": "2023-09-16T13:03:35.292000+00:00",
+          "session_key": 9161,
+          "z": 187,
+          "x": 567,
+          "meeting_key": 1219,
+          "driver_number": 81,
+          "y": 3195
+        },
+        {
+          "date": "2023-09-16T13:03:35.752000+00:00",
+          "session_key": 9161,
+          "z": 186,
+          "x": 489,
+          "meeting_key": 1219,
+          "driver_number": 81,
+          "y": 3403
+        }
+      ]
+    },
+    "stints": {
+      "request": {
+        "url": "https://api.openf1.org/v1/stints?session_key=9165&tyre_age_at_start%3E=3",
+        "params": {
+          "session_key": 9165,
+          "tyre_age_at_start>=": 3
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 2,
+        "columns": [
+          "meeting_key",
+          "session_key",
+          "stint_number",
+          "driver_number",
+          "lap_start",
+          "lap_end",
+          "compound",
+          "tyre_age_at_start"
+        ],
+        "pandas_dtypes": {
+          "meeting_key": "int64",
+          "session_key": "int64",
+          "stint_number": "int64",
+          "driver_number": "int64",
+          "lap_start": "int64",
+          "lap_end": "int64",
+          "compound": "str",
+          "tyre_age_at_start": "int64"
+        },
+        "nullable_columns": []
+      },
+      "data": [
+        {
+          "meeting_key": 1219,
+          "session_key": 9165,
+          "stint_number": 1,
+          "driver_number": 16,
+          "lap_start": 1,
+          "lap_end": 20,
+          "compound": "SOFT",
+          "tyre_age_at_start": 3
+        },
+        {
+          "meeting_key": 1219,
+          "session_key": 9165,
+          "stint_number": 3,
+          "driver_number": 20,
+          "lap_start": 44,
+          "lap_end": 62,
+          "compound": "SOFT",
+          "tyre_age_at_start": 3
+        }
+      ]
+    },
+    "weather": {
+      "request": {
+        "url": "https://api.openf1.org/v1/weather?meeting_key=1208&wind_direction%3E=130&track_temperature%3E=52",
+        "params": {
+          "meeting_key": 1208,
+          "wind_direction>=": 130,
+          "track_temperature>=": 52
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 1,
+        "columns": [
+          "date",
+          "session_key",
+          "humidity",
+          "pressure",
+          "rainfall",
+          "track_temperature",
+          "wind_speed",
+          "meeting_key",
+          "wind_direction",
+          "air_temperature"
+        ],
+        "pandas_dtypes": {
+          "date": "str",
+          "session_key": "int64",
+          "humidity": "float64",
+          "pressure": "float64",
+          "rainfall": "int64",
+          "track_temperature": "float64",
+          "wind_speed": "float64",
+          "meeting_key": "int64",
+          "wind_direction": "int64",
+          "air_temperature": "float64"
+        },
+        "nullable_columns": []
+      },
+      "data": [
+        {
+          "date": "2023-05-07T18:42:25.233000+00:00",
+          "session_key": 9078,
+          "humidity": 58.0,
+          "pressure": 1018.7,
+          "rainfall": 0,
+          "track_temperature": 52.5,
+          "wind_speed": 2.4,
+          "meeting_key": 1208,
+          "wind_direction": 136,
+          "air_temperature": 27.8
+        }
+      ]
+    },
+    "session_result": {
+      "request": {
+        "url": "https://api.openf1.org/v1/session_result?session_key=7782&position%3C=3",
+        "params": {
+          "session_key": 7782,
+          "position<=": 3
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 3,
+        "columns": [
+          "position",
+          "driver_number",
+          "number_of_laps",
+          "dnf",
+          "dns",
+          "dsq",
+          "duration",
+          "gap_to_leader",
+          "meeting_key",
+          "session_key"
+        ],
+        "pandas_dtypes": {
+          "position": "int64",
+          "driver_number": "int64",
+          "number_of_laps": "int64",
+          "dnf": "bool",
+          "dns": "bool",
+          "dsq": "bool",
+          "duration": "float64",
+          "gap_to_leader": "float64",
+          "meeting_key": "int64",
+          "session_key": "int64"
+        },
+        "nullable_columns": []
+      },
+      "data": [
+        {
+          "position": 1,
+          "driver_number": 1,
+          "number_of_laps": 24,
+          "dnf": false,
+          "dns": false,
+          "dsq": false,
+          "duration": 77.565,
+          "gap_to_leader": 0,
+          "meeting_key": 1143,
+          "session_key": 7782
+        },
+        {
+          "position": 2,
+          "driver_number": 14,
+          "number_of_laps": 26,
+          "dnf": false,
+          "dns": false,
+          "dsq": false,
+          "gap_to_leader": 0.162,
+          "duration": 77.727,
+          "meeting_key": 1143,
+          "session_key": 7782
+        },
+        {
+          "position": 3,
+          "driver_number": 31,
+          "number_of_laps": 23,
+          "dnf": false,
+          "dns": false,
+          "dsq": false,
+          "gap_to_leader": 0.373,
+          "duration": 77.938,
+          "meeting_key": 1143,
+          "session_key": 7782
+        }
+      ]
+    },
+    "starting_grid": {
+      "request": {
+        "url": "https://api.openf1.org/v1/starting_grid?session_key=7783&position%3C=3",
+        "params": {
+          "session_key": 7783,
+          "position<=": 3
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 3,
+        "columns": [
+          "position",
+          "driver_number",
+          "lap_duration",
+          "meeting_key",
+          "session_key"
+        ],
+        "pandas_dtypes": {
+          "position": "int64",
+          "driver_number": "int64",
+          "lap_duration": "float64",
+          "meeting_key": "int64",
+          "session_key": "int64"
+        },
+        "nullable_columns": []
+      },
+      "data": [
+        {
+          "position": 1,
+          "driver_number": 1,
+          "lap_duration": 76.732,
+          "meeting_key": 1143,
+          "session_key": 7783
+        },
+        {
+          "position": 2,
+          "driver_number": 63,
+          "lap_duration": 76.968,
+          "meeting_key": 1143,
+          "session_key": 7783
+        },
+        {
+          "position": 3,
+          "driver_number": 44,
+          "lap_duration": 77.104,
+          "meeting_key": 1143,
+          "session_key": 7783
+        }
+      ]
+    },
+    "position": {
+      "request": {
+        "url": "https://api.openf1.org/v1/position?meeting_key=1217&driver_number=40&position%3C=3",
+        "params": {
+          "meeting_key": 1217,
+          "driver_number": 40,
+          "position<=": 3
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 2,
+        "columns": [
+          "date",
+          "session_key",
+          "meeting_key",
+          "driver_number",
+          "position"
+        ],
+        "pandas_dtypes": {
+          "date": "str",
+          "session_key": "int64",
+          "meeting_key": "int64",
+          "driver_number": "int64",
+          "position": "int64"
+        },
+        "nullable_columns": []
+      },
+      "data": [
+        {
+          "date": "2023-08-26T09:30:47.199000+00:00",
+          "session_key": 9144,
+          "meeting_key": 1217,
+          "driver_number": 40,
+          "position": 2
+        },
+        {
+          "date": "2023-08-26T09:35:51.477000+00:00",
+          "session_key": 9144,
+          "meeting_key": 1217,
+          "driver_number": 40,
+          "position": 3
+        }
+      ]
+    },
+    "intervals": {
+      "request": {
+        "url": "https://api.openf1.org/v1/intervals?session_key=9165&interval%3E=0&interval%3C=0.005",
+        "params": {
+          "session_key": 9165,
+          "interval>": 0,
+          "interval<": 0.005
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 64,
+        "columns": [
+          "date",
+          "session_key",
+          "interval",
+          "driver_number",
+          "meeting_key",
+          "gap_to_leader"
+        ],
+        "pandas_dtypes": {
+          "date": "str",
+          "session_key": "int64",
+          "interval": "float64",
+          "driver_number": "int64",
+          "meeting_key": "int64",
+          "gap_to_leader": "float64"
+        },
+        "nullable_columns": []
+      },
+      "data": [
+        {
+          "date": "2023-09-17T11:01:02.356000+00:00",
+          "session_key": 9165,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T12:05:28.204000+00:00",
+          "session_key": 9165,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T12:07:09.624000+00:00",
+          "session_key": 9165,
+          "gap_to_leader": 0.0,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:08:50.592000+00:00",
+          "session_key": 9165,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T12:10:31.216000+00:00",
+          "session_key": 9165,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T12:12:11.730000+00:00",
+          "session_key": 9165,
+          "gap_to_leader": 0.0,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:13:51.823000+00:00",
+          "session_key": 9165,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T12:15:32.009000+00:00",
+          "session_key": 9165,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T12:17:12.508000+00:00",
+          "session_key": 9165,
+          "interval": 0.0,
+          "meeting_key": 1219,
+          "gap_to_leader": 0.0,
+          "driver_number": 55
+        },
+        {
+          "date": "2023-09-17T12:18:52.148000+00:00",
+          "session_key": 9165,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T12:20:32.506000+00:00",
+          "session_key": 9165,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T12:22:12.802000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:23:53.316000+00:00",
+          "session_key": 9165,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T12:25:33.706000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:27:14.095000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:28:54.016000+00:00",
+          "session_key": 9165,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T12:30:33.437000+00:00",
+          "session_key": 9165,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T12:32:12.889000+00:00",
+          "session_key": 9165,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T12:33:51.841000+00:00",
+          "session_key": 9165,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T12:35:30.886000+00:00",
+          "session_key": 9165,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T12:37:27.760000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:40:36.289000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:43:07.084000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:44:49.520000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:46:29.316000+00:00",
+          "session_key": 9165,
+          "gap_to_leader": 0.0,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:48:09.049000+00:00",
+          "session_key": 9165,
+          "gap_to_leader": 0.0,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:49:48.220000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:51:28.063000+00:00",
+          "session_key": 9165,
+          "gap_to_leader": 0.0,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:53:09.296000+00:00",
+          "session_key": 9165,
+          "gap_to_leader": 0.0,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:54:49.514000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:56:29.747000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:58:09.339000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T12:59:48.557000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:01:27.759000+00:00",
+          "session_key": 9165,
+          "gap_to_leader": 0.0,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:03:07.805000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:04:47.788000+00:00",
+          "session_key": 9165,
+          "gap_to_leader": 0.0,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:06:27.334000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:07:37.724000+00:00",
+          "session_key": 9165,
+          "driver_number": 31,
+          "interval": 0.005,
+          "gap_to_leader": 19.331,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:08:07.208000+00:00",
+          "session_key": 9165,
+          "gap_to_leader": 0.0,
+          "interval": 0.0,
+          "driver_number": 55,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:09:46.722000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:11:25.971000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:13:05.376000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:14:45.250000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:16:25.108000+00:00",
+          "session_key": 9165,
+          "meeting_key": 1219,
+          "interval": 0.0,
+          "driver_number": 55,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T13:18:04.357000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:20:22.949000+00:00",
+          "session_key": 9165,
+          "meeting_key": 1219,
+          "interval": 0.0,
+          "driver_number": 55,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T13:22:24.323000+00:00",
+          "session_key": 9165,
+          "meeting_key": 1219,
+          "interval": 0.0,
+          "driver_number": 55,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T13:24:02.181000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:25:39.820000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:27:18.022000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:28:56.256000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:30:34.880000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:31:02.395000+00:00",
+          "session_key": 9165,
+          "driver_number": 1,
+          "interval": 0.003,
+          "gap_to_leader": 41.019,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:32:12.910000+00:00",
+          "session_key": 9165,
+          "meeting_key": 1219,
+          "interval": 0.0,
+          "driver_number": 55,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T13:33:51.159000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:35:29.454000+00:00",
+          "session_key": 9165,
+          "meeting_key": 1219,
+          "interval": 0.0,
+          "driver_number": 55,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T13:37:08.203000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:38:46.765000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:40:25.248000+00:00",
+          "session_key": 9165,
+          "meeting_key": 1219,
+          "interval": 0.0,
+          "driver_number": 55,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T13:42:04.153000+00:00",
+          "session_key": 9165,
+          "meeting_key": 1219,
+          "interval": 0.0,
+          "driver_number": 55,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T13:43:43.480000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:45:23.041000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        },
+        {
+          "date": "2023-09-17T13:47:03.103000+00:00",
+          "session_key": 9165,
+          "meeting_key": 1219,
+          "interval": 0.0,
+          "driver_number": 55,
+          "gap_to_leader": 0.0
+        },
+        {
+          "date": "2023-09-17T13:48:42.430000+00:00",
+          "session_key": 9165,
+          "driver_number": 55,
+          "interval": 0.0,
+          "gap_to_leader": 0.0,
+          "meeting_key": 1219
+        }
+      ]
+    },
+    "pit": {
+      "request": {
+        "url": "https://api.openf1.org/v1/pit?session_key=9877&stop_duration%3C=2.3",
+        "params": {
+          "session_key": 9877,
+          "stop_duration<": 2.3
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 5,
+        "columns": [
+          "date",
+          "session_key",
+          "stop_duration",
+          "driver_number",
+          "meeting_key",
+          "lap_number",
+          "pit_duration",
+          "lane_duration"
+        ],
+        "pandas_dtypes": {
+          "date": "str",
+          "session_key": "int64",
+          "stop_duration": "float64",
+          "driver_number": "int64",
+          "meeting_key": "int64",
+          "lap_number": "int64",
+          "pit_duration": "float64",
+          "lane_duration": "float64"
+        },
+        "nullable_columns": []
+      },
+      "data": [
+        {
+          "date": "2025-10-26T20:46:37.358000+00:00",
+          "session_key": 9877,
+          "stop_duration": 2.2,
+          "driver_number": 16,
+          "meeting_key": 1272,
+          "lap_number": 31,
+          "pit_duration": 22.215,
+          "lane_duration": 22.215
+        },
+        {
+          "date": "2025-10-26T20:55:36.348000+00:00",
+          "session_key": 9877,
+          "stop_duration": 2.3,
+          "driver_number": 5,
+          "meeting_key": 1272,
+          "lap_number": 37,
+          "pit_duration": 22.41,
+          "lane_duration": 22.41
+        },
+        {
+          "date": "2025-10-26T21:01:19.045000+00:00",
+          "session_key": 9877,
+          "stop_duration": 2.3,
+          "driver_number": 23,
+          "meeting_key": 1272,
+          "lap_number": 41,
+          "pit_duration": 22.04,
+          "lane_duration": 22.04
+        },
+        {
+          "date": "2025-10-26T21:09:49.689000+00:00",
+          "session_key": 9877,
+          "stop_duration": 2.1,
+          "driver_number": 81,
+          "meeting_key": 1272,
+          "lap_number": 47,
+          "pit_duration": 22.159,
+          "lane_duration": 22.159
+        },
+        {
+          "date": "2025-10-26T21:10:22.169000+00:00",
+          "session_key": 9877,
+          "stop_duration": 2.3,
+          "driver_number": 87,
+          "meeting_key": 1272,
+          "lap_number": 48,
+          "pit_duration": 22.174,
+          "lane_duration": 22.174
+        }
+      ]
+    },
+    "race_control": {
+      "request": {
+        "url": "https://api.openf1.org/v1/race_control?flag=BLACK+AND+WHITE&driver_number=1&date%3E=2023-01-01&date%3C=2023-09-01",
+        "params": {
+          "flag": "BLACK AND WHITE",
+          "driver_number": 1,
+          "date>=": "2023-01-01",
+          "date<": "2023-09-01"
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 1,
+        "columns": [
+          "meeting_key",
+          "session_key",
+          "date",
+          "driver_number",
+          "lap_number",
+          "category",
+          "flag",
+          "scope",
+          "sector",
+          "qualifying_phase",
+          "message"
+        ],
+        "pandas_dtypes": {
+          "meeting_key": "int64",
+          "session_key": "int64",
+          "date": "str",
+          "driver_number": "int64",
+          "lap_number": "int64",
+          "category": "str",
+          "flag": "str",
+          "scope": "str",
+          "sector": "object",
+          "qualifying_phase": "object",
+          "message": "str"
+        },
+        "nullable_columns": [
+          "sector",
+          "qualifying_phase"
+        ]
+      },
+      "data": [
+        {
+          "meeting_key": 1211,
+          "session_key": 9102,
+          "date": "2023-06-04T14:21:01+00:00",
+          "driver_number": 1,
+          "lap_number": 59,
+          "category": "Flag",
+          "flag": "BLACK AND WHITE",
+          "scope": "Driver",
+          "sector": null,
+          "qualifying_phase": null,
+          "message": "BLACK AND WHITE FLAG FOR CAR 1 (VER) - TRACK LIMITS"
+        }
+      ]
+    },
+    "overtakes": {
+      "request": {
+        "url": "https://api.openf1.org/v1/overtakes?session_key=9636&overtaking_driver_number=63&overtaken_driver_number=4&position=1",
+        "params": {
+          "session_key": 9636,
+          "overtaking_driver_number": 63,
+          "overtaken_driver_number": 4,
+          "position": 1
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 1,
+        "columns": [
+          "meeting_key",
+          "session_key",
+          "overtaking_driver_number",
+          "overtaken_driver_number",
+          "date",
+          "position"
+        ],
+        "pandas_dtypes": {
+          "meeting_key": "int64",
+          "session_key": "int64",
+          "overtaking_driver_number": "int64",
+          "overtaken_driver_number": "int64",
+          "date": "str",
+          "position": "int64"
+        },
+        "nullable_columns": []
+      },
+      "data": [
+        {
+          "meeting_key": 1249,
+          "session_key": 9636,
+          "overtaking_driver_number": 63,
+          "overtaken_driver_number": 4,
+          "date": "2024-11-03T15:50:07.565000+00:00",
+          "position": 1
+        }
+      ]
+    },
+    "championship_drivers": {
+      "request": {
+        "url": "https://api.openf1.org/v1/championship_drivers?session_key=9839",
+        "params": {
+          "session_key": 9839
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 21,
+        "columns": [
+          "meeting_key",
+          "session_key",
+          "driver_number",
+          "position_start",
+          "position_current",
+          "points_start",
+          "points_current"
+        ],
+        "pandas_dtypes": {
+          "meeting_key": "int64",
+          "session_key": "int64",
+          "driver_number": "int64",
+          "position_start": "int64",
+          "position_current": "int64",
+          "points_start": "float64",
+          "points_current": "float64"
+        },
+        "nullable_columns": []
+      },
+      "data": [
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 4,
+          "position_start": 1,
+          "position_current": 1,
+          "points_start": 408.0,
+          "points_current": 423.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 1,
+          "position_start": 2,
+          "position_current": 2,
+          "points_start": 396.0,
+          "points_current": 421.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 81,
+          "position_start": 3,
+          "position_current": 3,
+          "points_start": 392.0,
+          "points_current": 410.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 63,
+          "position_start": 4,
+          "position_current": 4,
+          "points_start": 309.0,
+          "points_current": 319.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 16,
+          "position_start": 5,
+          "position_current": 5,
+          "points_start": 230.0,
+          "points_current": 242.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 44,
+          "position_start": 6,
+          "position_current": 6,
+          "points_start": 152.0,
+          "points_current": 156.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 12,
+          "position_start": 7,
+          "position_current": 7,
+          "points_start": 150.0,
+          "points_current": 150.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 23,
+          "position_start": 8,
+          "position_current": 8,
+          "points_start": 73.0,
+          "points_current": 73.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 55,
+          "position_start": 9,
+          "position_current": 9,
+          "points_start": 64.0,
+          "points_current": 64.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 14,
+          "position_start": 12,
+          "position_current": 10,
+          "points_start": 48.0,
+          "points_current": 56.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 27,
+          "position_start": 11,
+          "position_current": 11,
+          "points_start": 49.0,
+          "points_current": 51.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 6,
+          "position_start": 10,
+          "position_current": 12,
+          "points_start": 51.0,
+          "points_current": 51.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 87,
+          "position_start": 13,
+          "position_current": 13,
+          "points_start": 41.0,
+          "points_current": 41.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 30,
+          "position_start": 14,
+          "position_current": 14,
+          "points_start": 38.0,
+          "points_current": 38.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 31,
+          "position_start": 16,
+          "position_current": 15,
+          "points_start": 32.0,
+          "points_current": 38.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 18,
+          "position_start": 17,
+          "position_current": 16,
+          "points_start": 32.0,
+          "points_current": 33.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 22,
+          "position_start": 15,
+          "position_current": 17,
+          "points_start": 33.0,
+          "points_current": 33.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 10,
+          "position_start": 18,
+          "position_current": 18,
+          "points_start": 22.0,
+          "points_current": 22.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 5,
+          "position_start": 19,
+          "position_current": 19,
+          "points_start": 19.0,
+          "points_current": 19.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 43,
+          "position_start": 20,
+          "position_current": 20,
+          "points_start": 0.0,
+          "points_current": 0.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "driver_number": 7,
+          "position_start": 21,
+          "position_current": 21,
+          "points_start": 0.0,
+          "points_current": 0.0
+        }
+      ]
+    },
+    "championship_teams": {
+      "request": {
+        "url": "https://api.openf1.org/v1/championship_teams?session_key=9839",
+        "params": {
+          "session_key": 9839
+        }
+      },
+      "status_code": 200,
+      "inspection": {
+        "json_shape": "array<object>",
+        "record_count": 10,
+        "columns": [
+          "meeting_key",
+          "session_key",
+          "team_name",
+          "position_start",
+          "position_current",
+          "points_start",
+          "points_current"
+        ],
+        "pandas_dtypes": {
+          "meeting_key": "int64",
+          "session_key": "int64",
+          "team_name": "str",
+          "position_start": "int64",
+          "position_current": "int64",
+          "points_start": "float64",
+          "points_current": "float64"
+        },
+        "nullable_columns": []
+      },
+      "data": [
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "team_name": "McLaren",
+          "position_start": 1,
+          "position_current": 1,
+          "points_start": 800.0,
+          "points_current": 833.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "team_name": "Mercedes",
+          "position_start": 2,
+          "position_current": 2,
+          "points_start": 459.0,
+          "points_current": 469.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "team_name": "Red Bull Racing",
+          "position_start": 3,
+          "position_current": 3,
+          "points_start": 426.0,
+          "points_current": 451.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "team_name": "Ferrari",
+          "position_start": 4,
+          "position_current": 4,
+          "points_start": 382.0,
+          "points_current": 398.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "team_name": "Williams",
+          "position_start": 5,
+          "position_current": 5,
+          "points_start": 137.0,
+          "points_current": 137.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "team_name": "Racing Bulls",
+          "position_start": 6,
+          "position_current": 6,
+          "points_start": 92.0,
+          "points_current": 92.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "team_name": "Aston Martin",
+          "position_start": 7,
+          "position_current": 7,
+          "points_start": 80.0,
+          "points_current": 89.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "team_name": "Haas F1 Team",
+          "position_start": 8,
+          "position_current": 8,
+          "points_start": 73.0,
+          "points_current": 79.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "team_name": "Kick Sauber",
+          "position_start": 9,
+          "position_current": 9,
+          "points_start": 68.0,
+          "points_current": 70.0
+        },
+        {
+          "meeting_key": 1276,
+          "session_key": 9839,
+          "team_name": "Alpine",
+          "position_start": 10,
+          "position_current": 10,
+          "points_start": 22.0,
+          "points_current": 22.0
+        }
+      ]
+    }
+  }
+}
