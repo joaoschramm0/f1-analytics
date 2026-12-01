@@ -2,6 +2,18 @@
 
 Pipeline histórico de ingestão da OpenF1 e tratamento de telemetria para o dashboard.
 
+## Monitor de corrida
+
+Com o GP da Austrália 2026 já tratado no PostgreSQL, execute na raiz do projeto:
+
+```bash
+./scripts/monitor
+```
+
+Abra [o monitor local](http://127.0.0.1:8765). O comando requer Go 1.23+ e inicia o PostgreSQL do Docker Compose. Para usar outro banco já carregado, defina `DATABASE_URL`. A aplicação serve a interface e a API na mesma porta. Use `LISTEN_ADDR` para mudar o endereço e Ctrl+C para encerrar o servidor em primeiro plano.
+
+Selecione o piloto, a volta e a referência. Clique em **Reproduzir** para iniciar o replay ou em uma curva para avançar até ela. Os deltas comparam a passagem à mesma distância. Trechos sem cobertura aparecem em cinza no mapa. O menu inclui voltas com tempo, três setores e telemetria utilizável.
+
 ## Requisitos
 
 - Python 3.12+

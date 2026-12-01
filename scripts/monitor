@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "$0")/.."
+if [[ -z "${DATABASE_URL:-}" ]]; then
+  docker compose up -d --wait postgres
+  for ((attempt = 0; attempt < 30; attempt++)); do
+    if docker compose exec -T postgres pg_isready -q -U postgres -d f1_analytics; then
+      break
+    fi
+    sleep 1
+  done
+  export DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:${POSTGRES_PORT:-55432}/f1_analytics?sslmode=disable"
+fi
+export FRONTEND_DIR="$PWD/frontend"
+export LISTEN_ADDR="${LISTEN_ADDR:-127.0.0.1:8765}"
+exec go -C server run .
