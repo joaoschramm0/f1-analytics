@@ -1,0 +1,486 @@
+/* ==========================================================================
+   F1 Analytics — Advanced Telemetry, 2-Driver Comparison & Lap Metrics
+   Matches F1 Engineering Monitor dark aesthetic.
+   ========================================================================== */
+
+:root {
+  --bg: #101012;
+  --panel: #171719;
+  --line: #343437;
+  --ink: #f4f4f6;
+  --dim: #bab9be;
+  --red: #ff5045;
+  --gain: #5ee6a0;
+  --loss: #ff776f;
+  --ref: #b0adb4;
+  --driver2: #38bdf8;
+  --purple: #c084fc;
+  --yellow: #facc15;
+  --pit: #94a3b8;
+  --seg-empty: #2d2d32;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Shared tone helpers */
+.f1-gain {
+  color: var(--gain);
+}
+
+.f1-loss {
+  color: var(--loss);
+}
+
+.f1-dim {
+  color: var(--dim);
+}
+
+.f1-driver2 {
+  color: var(--driver2);
+}
+
+/* --------------------------------------------------------------------------
+   RPM SVG Chart
+   -------------------------------------------------------------------------- */
+
+.f1-rpm-svg {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  cursor: crosshair;
+  user-select: none;
+  touch-action: none;
+}
+
+.f1-rpm-grid {
+  stroke: #2e2e32;
+  stroke-width: 1;
+}
+
+.f1-rpm-grid--base {
+  stroke: #56565c;
+}
+
+.f1-rpm-grid--redline {
+  stroke: rgba(255, 80, 69, 0.28);
+  stroke-dasharray: 2 3;
+}
+
+.f1-rpm-axis-text {
+  font-family: var(--mono);
+  font-size: 10px;
+  fill: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.f1-rpm-path-primary {
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.f1-rpm-path-ref {
+  fill: none;
+  stroke: var(--ref);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  stroke-opacity: 0.85;
+  stroke-linejoin: round;
+}
+
+.f1-rpm-path-ref--two-driver {
+  stroke: var(--driver2);
+  stroke-width: 1.75;
+  stroke-dasharray: none;
+  stroke-opacity: 0.92;
+}
+
+.f1-rpm-cursor {
+  stroke: var(--ink);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+  pointer-events: none;
+}
+
+.f1-rpm-empty {
+  font-family: var(--mono);
+  font-size: 11px;
+  fill: var(--dim);
+  text-anchor: middle;
+}
+
+/* --------------------------------------------------------------------------
+   Lap Insight Strip (Speeds / Theoretical Best / Driving)
+   -------------------------------------------------------------------------- */
+
+.f1-insight-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: F1, Arial, sans-serif;
+}
+
+.f1-insight-group {
+  background: var(--panel);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.f1-insight-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 18px;
+}
+
+.f1-insight-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--dim);
+  text-transform: uppercase;
+}
+
+.f1-insight-unit {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--dim);
+}
+
+/* Speeds grid */
+.f1-speed-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.f1-stat-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.f1-stat-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.f1-stat-val {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.f1-stat-delta {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+  line-height: 1.2;
+}
+
+/* Theoretical best section */
+.f1-ideal-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.f1-ideal-time {
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.f1-ideal-potential {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+
+.f1-ideal-sectors {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #26262a;
+}
+
+.f1-ideal-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.f1-ideal-sec-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--dim);
+}
+
+.f1-ideal-sec-val {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.f1-ideal-sec-val--pb {
+  color: var(--gain);
+}
+
+/* Driving metrics section */
+.f1-driving-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.f1-tyre-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.f1-tyre-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--dim);
+}
+
+.f1-tyre-dot--soft {
+  background: #ff4444;
+}
+
+.f1-tyre-dot--medium {
+  background: #facc15;
+}
+
+.f1-tyre-dot--hard {
+  background: #f4f4f6;
+}
+
+.f1-tyre-dot--intermediate {
+  background: #5ee6a0;
+}
+
+.f1-tyre-dot--wet {
+  background: #38bdf8;
+}
+
+.f1-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.f1-badge--pitout {
+  background: rgba(250, 204, 21, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  color: #fde047;
+}
+
+.f1-badge--two-driver {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: var(--driver2);
+}
+
+/* --------------------------------------------------------------------------
+   Mini-Sectors Bar
+   -------------------------------------------------------------------------- */
+
+.f1-minisec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--ink);
+  font-family: var(--mono);
+}
+
+.f1-minisec-sectors {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+}
+
+.f1-minisec-sector {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.f1-minisec-sector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--dim);
+}
+
+.f1-minisec-bar {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  height: 11px;
+}
+
+.f1-minisec-bar--ref {
+  height: 5px;
+  opacity: 0.85;
+}
+
+.f1-minisec-seg {
+  flex: 1 1 0;
+  min-width: 2px;
+  border-radius: 1.5px;
+  background: var(--seg-empty);
+}
+
+.f1-seg--purple {
+  background: var(--purple);
+}
+
+.f1-seg--green {
+  background: var(--gain);
+}
+
+.f1-seg--yellow {
+  background: var(--yellow);
+}
+
+.f1-seg--pit {
+  background: var(--pit);
+}
+
+.f1-seg--none {
+  background: var(--seg-empty);
+}
+
+.f1-minisec-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 10px;
+  color: var(--dim);
+}
+
+.f1-minisec-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.f1-minisec-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.f1-minisec-swatch {
+  width: 9px;
+  height: 5px;
+  border-radius: 1px;
+  display: inline-block;
+}
+
+.f1-minisec-empty {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--dim);
+  padding: 6px 0;
+}
+
+/* --------------------------------------------------------------------------
+   Live Cockpit RPM Bar helper classes (optional for host integration)
+   -------------------------------------------------------------------------- */
+
+.f1-rpm-meter {
+  width: 100%;
+  height: 5px;
+  background: #28282c;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.f1-rpm-meter-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--gain) 0%, var(--yellow) 72%, var(--red) 92%);
+  transition: width 60ms linear;
+}
+
+.f1-rpm-meter-fill--redline {
+  background: var(--red);
+}
+
+/* --------------------------------------------------------------------------
+   Responsive Breakpoints
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1120px) {
+  .f1-insight-strip {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .f1-insight-group--driving {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 680px) {
+  .f1-insight-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .f1-insight-group--driving {
+    grid-column: auto;
+  }
+
+  .f1-speed-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .f1-minisec-sectors {
+    flex-direction: column;
+    gap: 8px;
+  }
+}
