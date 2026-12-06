@@ -1,6 +1,8 @@
 WITH eligible_laps AS (
     SELECT l.session_key, l.driver_number, l.lap_number, l.date_start, l.lap_duration,
-        l.duration_sector_1, l.duration_sector_2, l.duration_sector_3, l.st_speed
+        l.duration_sector_1, l.duration_sector_2, l.duration_sector_3,
+        l.st_speed, l.i1_speed, l.i2_speed, l.is_pit_out_lap,
+        l.segments_sector_1, l.segments_sector_2, l.segments_sector_3
     FROM core.laps l
     WHERE l.session_key = $1
         AND ($2::integer IS NULL OR l.driver_number = $2)
