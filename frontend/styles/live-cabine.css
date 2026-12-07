@@ -1,7 +1,7 @@
 .lc-cabine {
   --lc-bg: #0c0c0e;
   --lc-panel: #171719;
-  --lc-line: #353538;
+  --lc-line: var(--line, #202024);
   --lc-ink: #f7f6f5;
   --lc-dim: #b3b1b5;
   --lc-red: #ff4942;
@@ -19,7 +19,6 @@
 .lc-bar, .lc-panel {
   min-width: 0;
   padding: clamp(12px, 2vw, 22px);
-  border: 1px solid var(--lc-line);
   border-radius: 10px;
   background: var(--lc-panel);
 }
@@ -47,7 +46,6 @@
 .lc-controls { align-items: end; margin: 14px 0; }
 .lc-field { display: grid; gap: 4px; font-size: .75rem; min-width: 0; }
 .lc-controls select, .lc-play {
-  border: 1px solid var(--lc-line);
   border-radius: 5px;
   min-height: 36px;
   padding: 4px 10px;
@@ -115,32 +113,28 @@
   flex-wrap: wrap;
 }
 .lc-tool-btn {
-  border: 1px solid var(--lc-line);
   border-radius: 4px;
   background: #202024;
   color: var(--lc-dim);
   padding: 3px 8px;
   font: 600 11px var(--lc-mono);
   cursor: pointer;
-  transition: background 120ms, color 120ms, border-color 120ms;
+  transition: background 120ms, color 120ms;
 }
 .lc-tool-btn:hover {
   color: var(--lc-ink);
-  border-color: #6b6b74;
+  background: #323237;
 }
 .lc-tool-btn[aria-pressed=true] {
   background: rgba(56, 189, 248, 0.18);
-  border-color: var(--lc-blue);
   color: var(--lc-ink);
 }
 .lc-btn-3d {
   background: rgba(255, 73, 66, 0.16);
-  border-color: rgba(255, 73, 66, 0.65);
   color: #ff9c97;
 }
 .lc-btn-3d:hover {
   background: var(--lc-red);
-  border-color: var(--lc-red);
   color: #111;
 }
 .lc-map {
@@ -250,7 +244,8 @@
   gap: 8px;
   padding: 8px 12px;
   background: rgba(16, 16, 20, 0.82);
-  border: 1px solid #35353d;
+  border: 1px solid var(--overlay-line);
+  box-shadow: var(--overlay-shadow);
   border-radius: 8px;
   backdrop-filter: blur(8px);
 }
@@ -259,7 +254,7 @@
 .lc-3d-hud-bl { bottom: 14px; left: 14px; flex-direction: column; align-items: flex-start; gap: 3px; }
 .lc-3d-clock { font: 700 13px ui-monospace, monospace; color: #fff; }
 .lc-3d-btn, .lc-3d-select {
-  border: 1px solid #45454e;
+  border: 0;
   border-radius: 5px;
   background: #1f1f25;
   color: #e4e4e7;
@@ -267,10 +262,10 @@
   font: 600 11.5px ui-monospace, monospace;
   cursor: pointer;
 }
-.lc-3d-btn:hover { border-color: #9e9ea9; color: #fff; }
-.lc-3d-btn[aria-pressed=true] { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; color: #fff; }
-.lc-3d-play { background: #ff4942; border-color: #ff4942; color: #111; font-weight: 700; min-width: 74px; }
-.lc-3d-close { border-color: rgba(255, 73, 66, 0.6); color: #ff9c97; }
+.lc-3d-btn:hover { background: #323237; color: #fff; }
+.lc-3d-btn[aria-pressed=true] { background: rgba(56, 189, 248, 0.22); color: #fff; }
+.lc-3d-play { background: #ff4942; color: #111; font-weight: 700; min-width: 74px; }
+.lc-3d-close { color: #ff9c97; }
 .lc-3d-duel { font: 700 12.5px ui-monospace, monospace; color: #fff; }
 .lc-3d-tip { font: 11px ui-monospace, monospace; color: #a1a1aa; }
 .lc-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }

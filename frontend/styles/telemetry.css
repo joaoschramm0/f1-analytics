@@ -4,9 +4,7 @@
    ========================================================================== */
 
 :root {
-  --bg: #101012;
   --panel: #171719;
-  --line: #343437;
   --ink: #f4f4f6;
   --dim: #bab9be;
   --red: #ff5045;
@@ -119,7 +117,6 @@
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 1px;
   background: var(--line);
-  border: 1px solid var(--line);
   border-radius: 4px;
   overflow: hidden;
   color: var(--ink);
@@ -226,7 +223,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   padding-top: 6px;
-  border-top: 1px solid #26262a;
+  border-top: 1px solid var(--line);
 }
 
 .f1-ideal-sec {
@@ -309,13 +306,11 @@
 
 .f1-badge--pitout {
   background: rgba(250, 204, 21, 0.16);
-  border: 1px solid rgba(250, 204, 21, 0.55);
   color: #fde047;
 }
 
 .f1-badge--two-driver {
   background: rgba(56, 189, 248, 0.14);
-  border: 1px solid rgba(56, 189, 248, 0.45);
   color: var(--driver2);
 }
 
@@ -486,7 +481,7 @@
 #chart-dialog {
   width:92vw; height:80dvh; max-width:96vw; max-height:92dvh;
   padding:0; color:var(--ink); background:var(--panel);
-  border:1px solid var(--control-border); border-radius:var(--control-radius);
+  border:1px solid var(--overlay-line); box-shadow:var(--overlay-shadow); border-radius:var(--control-radius);
 }
 #chart-dialog[open], #expanded-content { display:flex; flex-direction:column; }
 #chart-dialog::backdrop { background:rgb(0 0 0 / .74); }

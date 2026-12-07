@@ -2,7 +2,7 @@
   container-type: inline-size;
   --ls-bg: var(--bg, #0c0c0e);
   --ls-panel: var(--panel, #171719);
-  --ls-line: var(--line, #353538);
+  --ls-line: var(--line, #202024);
   --ls-ink: var(--ink, #f7f6f5);
   --ls-dim: var(--dim, #b3b1b5);
   --ls-red: var(--red, #ff4942);
@@ -41,7 +41,6 @@
 }
 
 .ls-card {
-  border: 1px solid var(--ls-line);
   border-radius: 8px;
   background: var(--ls-panel);
   min-width: 0;
@@ -73,7 +72,7 @@
 
 .ls-estimate,
 .ls-drs {
-  border: 1px solid currentColor;
+  background: #242428;
   border-radius: 4px;
   line-height: 1;
   padding: 3px 5px;
@@ -140,7 +139,6 @@
 .live-bento .ls-banner {
   margin: 0;
   border-radius: 0;
-  border-left-width: 4px;
   padding: 6px 10px;
   flex-shrink: 0;
 }
@@ -327,8 +325,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px 12px;
-  border: 1px solid var(--ls-yellow);
-  border-left-width: 4px;
+  border-left: 3px solid var(--ls-yellow);
   border-radius: 6px;
   background: color-mix(in srgb, var(--ls-yellow) 12%, var(--ls-panel));
   margin-bottom: 12px;
