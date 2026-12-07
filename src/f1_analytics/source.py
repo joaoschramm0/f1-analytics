@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import gzip
+import http.client
 import json
 import threading
 import time
@@ -8,9 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.parse import urlencode, urljoin, urlsplit
 
 
 @dataclass(frozen=True)
@@ -90,6 +90,7 @@ class OpenF1Client:
         self.timeout = timeout
         self.retries = retries
         self.backoff = backoff
+        self._thread = threading.local()
         self.rate_limiter = rate_limiter or RequestRateLimiter(
             max_requests_per_second, max_requests_per_minute
         )
@@ -103,6 +104,45 @@ class OpenF1Client:
         }
         query = urlencode(query_params)
         return f"{base_url.rstrip('/')}/{endpoint.lstrip('/')}" + (f"?{query}" if query else "")
+
+    def _request(self, url: str):
+        for _ in range(6):
+            target = urlsplit(url)
+            classes = {"https": http.client.HTTPSConnection, "http": http.client.HTTPConnection}
+            if target.scheme not in classes or target.hostname is None:
+                raise ValueError("URL HTTP inválida.")
+            host = (target.scheme, target.hostname, target.port)
+            connection = getattr(self._thread, "connection", None)
+            if host != getattr(self._thread, "host", None) or connection is None:
+                if connection is not None:
+                    connection.close()
+                connection = classes[target.scheme](
+                    target.hostname, target.port, timeout=self.timeout
+                )
+                self._thread.connection, self._thread.host = connection, host
+            path = (target.path or "/") + ("?" + target.query if target.query else "")
+            try:
+                connection.request(
+                    "GET",
+                    path,
+                    headers={
+                        "User-Agent": "f1-analytics/0.1",
+                        "Accept-Encoding": "gzip",
+                    },
+                )
+                with connection.getresponse() as response:
+                    body = response.read()
+                    status, reason, headers = response.status, response.reason, response.headers
+            except (OSError, http.client.HTTPException):
+                connection.close()
+                raise
+            if status in {301, 302, 303, 307, 308} and headers.get("Location"):
+                url = urljoin(url, headers["Location"])
+                continue
+            if headers.get("Content-Encoding", "").strip().lower() == "gzip":
+                body = gzip.decompress(body)
+            return status, reason, headers, body
+        raise ValueError("Limite de redirecionamentos HTTP excedido.")
 
     def fetch(
         self,
@@ -122,23 +162,18 @@ class OpenF1Client:
             error = None
             retry_after = 0.0
             try:
-                request = Request(url, headers={"User-Agent": "f1-analytics/0.1"})
-                with urlopen(request, timeout=self.timeout) as response:
-                    status = response.status
-                    payload = json.load(response)
-            except HTTPError as exc:
-                status = exc.code
-                error = f"HTTP {exc.code}: {exc.reason}"
-                if status == 429:
-                    try:
-                        retry_after = float(exc.headers.get("Retry-After", 0))
-                    except (TypeError, ValueError):
-                        retry_after = 0.0
-                try:
-                    payload = json.loads(exc.read().decode("utf-8"))
-                except (json.JSONDecodeError, UnicodeDecodeError):
-                    payload = None
-            except (URLError, TimeoutError, OSError) as exc:
+                status, reason, headers, body = self._request(url)
+                if status < 400:
+                    payload = json.loads(body)
+                else:
+                    error = f"HTTP {status}: {reason}"
+                    if status == 429:
+                        try:
+                            retry_after = float(headers.get("Retry-After", 0))
+                        except (TypeError, ValueError):
+                            retry_after = 0.0
+            except (OSError, ValueError, http.client.HTTPException) as exc:
+                status = None
                 error = str(exc)
 
             attempts.append(

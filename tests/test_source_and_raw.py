@@ -1,6 +1,15 @@
-from f1_analytics.pipeline import is_official_grand_prix, session_endpoint_names
+from datetime import UTC, datetime
+
+from f1_analytics.pipeline import (
+    IngestionPipeline,
+    RequestSpec,
+    _RunState,
+    is_official_grand_prix,
+    session_endpoint_names,
+)
 from f1_analytics.raw_store import source_key
-from f1_analytics.source import OpenF1Client
+from f1_analytics.session_types import session_kind
+from f1_analytics.source import FetchAttempt, FetchResult, OpenF1Client
 
 
 def test_comparison_query_matches_openf1_syntax():
@@ -42,3 +51,58 @@ def test_starting_grid_is_requested_with_qualifying_not_race_session():
     assert "starting_grid" in session_endpoint_names("Sprint Qualifying")
     assert "starting_grid" not in session_endpoint_names("Race")
     assert "position" in session_endpoint_names("Race")
+
+
+def test_sprint_session_label_and_missing_grid():
+    kind = session_kind({"session_type": "Race", "session_name": "Sprint"})
+    assert kind == "sprint"
+    assert "overtakes" in session_endpoint_names(kind)
+    assert "championship_teams" not in session_endpoint_names(kind)
+    assert (
+        session_kind({"session_type": "Qualifying", "session_name": "Sprint Qualifying"})
+        == "sprint qualifying"
+    )
+    state = _RunState(requested=1)
+    missing = FetchResult(
+        "starting_grid", "", None, (FetchAttempt(1, datetime.now(UTC), 0, 404, None, "HTTP 404"),)
+    )
+    assert (
+        IngestionPipeline(None, None)._consume_result(
+            RequestSpec("starting_grid", {}), missing, state, 0
+        )
+        == []
+    )
+    assert state.failed == 0
+
+
+def test_openf1_client_requests_gzip_and_reuses_connection():
+    import gzip
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    connections = []
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self):
+            connections.append((self.client_address[1], self.headers.get("Accept-Encoding")))
+            response = gzip.compress(b'[{"sample": 1}]')
+            self.send_response(200)
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(len(response)))
+            self.end_headers()
+            self.wfile.write(response)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            client = OpenF1Client(f"http://127.0.0.1:{server.server_port}")
+            assert client.fetch("test").payload == [{"sample": 1}]
+            assert client.fetch("test").payload == [{"sample": 1}]
+        finally:
+            server.shutdown()
+            thread.join()
+    assert connections[0] == connections[1]
+    assert connections[0][1] == "gzip"

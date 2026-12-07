@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from .raw_store import RawStore
+from .session_types import session_kind
 from .source import FetchAttempt, FetchResult, OpenF1Client
 
 
@@ -38,6 +39,7 @@ class RequestSpec:
     endpoint: str
     params: dict[str, Any]
     url: str | None = None
+    archive_scope: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -105,10 +107,13 @@ class IngestionPipeline:
                 latency_ms=attempt.elapsed_ms,
                 payload=attempt.payload,
                 error_message=attempt.error,
+                archive_scope=request.archive_scope,
             )
             if attempt.payload is not None and attempt.status is not None and attempt.status < 400:
                 final_response_id = response_id
         if result.successful and final_response_id is not None:
+            if request.archive_scope is not None:
+                return result, len(result.payload)
             return result, self.store.ingest_records(
                 final_response_id, request.endpoint, result.payload
             )
@@ -143,6 +148,9 @@ class IngestionPipeline:
             state.successful += 1
             state.records += count
             return result.payload
+        if request.endpoint == "starting_grid" and result.attempts[-1].status == 404:
+            state.successful += 1
+            return []
         state.failed += 1
         state.errors.append(f"{request.endpoint}: {self._result_error(result)}")
         return None
@@ -245,6 +253,8 @@ class IngestionPipeline:
             )
             meeting = payload[0] if isinstance(payload, list) and payload else {}
         meeting = meeting or {}
+        year = meeting.get("year")
+        archive_scope = (int(year), meeting_key) if year is not None else None
 
         sessions_payload = self._execute_into(
             run_id,
@@ -271,7 +281,7 @@ class IngestionPipeline:
             if not isinstance(session, dict) or session.get("session_key") is None:
                 continue
             session_key = int(session["session_key"])
-            session_type = str(session.get("session_type", "")).strip().lower()
+            session_type = session_kind(session)
             drivers_payload = self._execute_into(
                 run_id,
                 RequestSpec("drivers", {"session_key": session_key}),
@@ -288,10 +298,14 @@ class IngestionPipeline:
                 requests.extend(
                     [
                         RequestSpec(
-                            "car_data", {"session_key": session_key, "driver_number": number}
+                            "car_data",
+                            {"session_key": session_key, "driver_number": number},
+                            archive_scope=archive_scope,
                         ),
                         RequestSpec(
-                            "location", {"session_key": session_key, "driver_number": number}
+                            "location",
+                            {"session_key": session_key, "driver_number": number},
+                            archive_scope=archive_scope,
                         ),
                     ]
                 )

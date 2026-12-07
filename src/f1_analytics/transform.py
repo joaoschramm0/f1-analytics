@@ -11,6 +11,7 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from .live_metadata import refresh_live_metadata
+from .session_types import sprint_qualifiers
 
 
 def _records(items: Iterable[dict[str, Any]]) -> pd.DataFrame:
@@ -130,9 +131,9 @@ def _project_arrays(
 
 
 def _project_with_spatial_grid(
-    points: np.ndarray, reference: pd.DataFrame, max_distance: float
+    points: np.ndarray, reference: pd.DataFrame, max_distance: float, branch_gap: float
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Project points without the O(samples × all-segments) Python loop."""
+    """Keep the nearest projection on each distinct branch of a spatial cell."""
     vertices = reference[["x", "y"]].to_numpy(dtype=float)
     starts, ends = vertices[:-1], vertices[1:]
     start_s = reference["distance_along_track"].to_numpy(dtype=float)[:-1]
@@ -145,29 +146,155 @@ def _project_with_spatial_grid(
             for cell_y in range(low[1], high[1] + 1):
                 grid.setdefault((cell_x, cell_y), []).append(segment)
 
-    distances = np.full(len(points), np.nan)
-    positions = np.full(len(points), np.nan)
-    cells = np.floor(points / cell_size).astype(int)
-    unique_cells, inverse = np.unique(cells, axis=0, return_inverse=True)
-    unresolved: list[np.ndarray] = []
-    for cell_index, cell in enumerate(unique_cells):
-        row_indexes = np.flatnonzero(inverse == cell_index)
+    cells, inverse = np.unique(
+        np.floor(points / cell_size).astype(int), axis=0, return_inverse=True
+    )
+    groups = []
+    for cell in cells:
         candidates = np.asarray(grid.get(tuple(cell), []), dtype=int)
-        if not len(candidates):
+        split = np.flatnonzero(np.diff(start_s[candidates]) > branch_gap) + 1
+        groups.append(np.split(candidates, split) if candidates.size else [])
+
+    width = max(1, *(len(group) for group in groups))
+    positions = np.full((len(points), width), np.nan)
+    distances = np.full((len(points), width), np.inf)
+    unresolved = []
+    for cell_index, branches in enumerate(groups):
+        row_indexes = np.flatnonzero(inverse == cell_index)
+        if not branches:
             unresolved.append(row_indexes)
             continue
-        positions[row_indexes], distances[row_indexes] = _project_arrays(
-            points[row_indexes], starts[candidates], ends[candidates], start_s[candidates]
-        )
-    # Outliers outside the expanded track grid still receive their nearest projection.
+        for offset in range(0, len(row_indexes), 10_000):
+            indexes = row_indexes[offset : offset + 10_000]
+            for branch, candidates in enumerate(branches):
+                positions[indexes, branch], distances[indexes, branch] = _project_arrays(
+                    points[indexes], starts[candidates], ends[candidates], start_s[candidates]
+                )
+
+    # A repeated off-track coordinate only needs one (diagnostic) nearest-distance calculation.
     if unresolved:
         indexes = np.concatenate(unresolved)
-        for chunk_start in range(0, len(indexes), 10_000):
-            chunk = indexes[chunk_start : chunk_start + 10_000]
-            positions[chunk], distances[chunk] = _project_arrays(
-                points[chunk], starts, ends, start_s
+        unique, lookup = np.unique(points[indexes], axis=0, return_inverse=True)
+        best_s = np.empty(len(unique))
+        best_distance = np.empty(len(unique))
+        for offset in range(0, len(unique), 10_000):
+            batch = slice(offset, offset + 10_000)
+            best_s[batch], best_distance[batch] = _project_arrays(
+                unique[batch], starts, ends, start_s
             )
-    return positions, distances
+        positions[indexes, 0] = best_s[lookup]
+        distances[indexes, 0] = best_distance[lookup]
+    rank = distances.argsort(axis=1, kind="stable")
+    return np.take_along_axis(positions, rank, axis=1), np.take_along_axis(distances, rank, axis=1)
+
+
+def _track_delta(position: float, previous: float, loop_length: float | None) -> float:
+    delta = position - previous
+    if loop_length:
+        return (delta + loop_length / 2) % loop_length - loop_length / 2
+    return delta
+
+
+def _follow_track(
+    positions: np.ndarray,
+    distances: np.ndarray,
+    times: np.ndarray,
+    ordered: np.ndarray,
+    loop_length: float | None,
+    max_distance: float,
+    units_per_meter: float,
+    selected: np.ndarray,
+) -> None:
+    previous_time = None
+    previous_s = velocity = 0.0
+    rejected_start = rejected_time = None
+    rejected_s = 0.0
+
+    for index in ordered:
+        if distances[index, 0] > max_distance:
+            rejected_start = rejected_time = None
+            continue
+        time = int(times[index])
+        closest_s = positions[index, 0]
+        if previous_time is None or time - previous_time > 5_000_000_000:
+            selected[index] = 0
+            previous_time, previous_s, velocity = time, closest_s, 0.0
+            rejected_start = rejected_time = None
+            continue
+
+        dt = (time - previous_time) / 1_000_000_000
+        max_forward = max(250.0, 135.0 * dt)
+        expected = velocity * dt
+        best = None
+        for branch, (position, distance) in enumerate(
+            zip(positions[index], distances[index], strict=True)
+        ):
+            if distance > max_distance:
+                break
+            delta = _track_delta(position, previous_s, loop_length) / units_per_meter
+            if -80.0 <= delta <= max_forward:
+                score = (delta < -50.0, abs(delta - expected), distance)
+                if best is None or score < best[0]:
+                    best = (score, branch, delta)
+
+        if best is not None:
+            _, branch, delta = best
+            selected[index] = branch
+            if dt > 0:
+                velocity = max(0.0, min(135.0, delta / dt))
+                previous_time, previous_s = time, positions[index, branch]
+            rejected_start = rejected_time = None
+            continue
+
+        if rejected_time is None:
+            rejected_start = time
+        else:
+            step = (time - rejected_time) / 1_000_000_000
+            delta = _track_delta(closest_s, rejected_s, loop_length) / units_per_meter
+            if not (0 < step <= 2.5 and -50.0 <= delta <= max(250.0, 135.0 * step)):
+                rejected_start = time
+        rejected_time, rejected_s = time, closest_s
+        if time - rejected_start >= 4_000_000_000:
+            selected[index] = 0
+            previous_time, previous_s, velocity = time, closest_s, 0.0
+            rejected_start = rejected_time = None
+
+
+def _select_track_projections(
+    samples: pd.DataFrame,
+    positions: np.ndarray,
+    distances: np.ndarray,
+    loop_length: float | None,
+    max_distance: float,
+    units_per_meter: float,
+) -> np.ndarray:
+    selected = np.where(distances[:, 0] <= max_distance, 0, -1)
+    if "recorded_at" not in samples:
+        return selected
+    times = pd.to_datetime(samples["recorded_at"], utc=True, errors="coerce", format="mixed")
+    time_ns = times.to_numpy(dtype="datetime64[ns]").view("int64")
+    keys = [key for key in ("session_key", "driver_number") if key in samples]
+    groups = (
+        samples.groupby(keys, dropna=False, sort=False).indices.values()
+        if keys
+        else (np.arange(len(samples)),)
+    )
+    timed = times.notna().to_numpy()
+    for indices in groups:
+        indices = indices[timed[indices]]
+        ordered = indices[np.argsort(time_ns[indices], kind="stable")]
+        selected[ordered] = -1
+        _follow_track(
+            positions,
+            distances,
+            time_ns,
+            ordered,
+            loop_length,
+            max_distance,
+            units_per_meter,
+            selected,
+        )
+    return selected
 
 
 def map_match_locations(
@@ -175,6 +302,8 @@ def map_match_locations(
     maps: dict[int, tuple[pd.DataFrame, pd.DataFrame]],
     max_distance: float = 250.0,
     corner_window: float = 180.0,
+    *,
+    units_per_meter: float = 1.0,
 ) -> pd.DataFrame:
     if locations.empty:
         return locations.assign(
@@ -195,26 +324,41 @@ def map_match_locations(
             reference, corners = maps[int(meeting_key)]
         except (KeyError, TypeError, ValueError):
             continue
-        valid = output.loc[indexes, ["x", "y"]].notna().all(axis=1)
-        valid_indexes = valid.index[valid]
-        if reference.empty or valid_indexes.empty:
+        samples = output.loc[indexes]
+        xy = samples[["x", "y"]].to_numpy(dtype=float)
+        valid = np.isfinite(xy).all(axis=1)
+        if len(reference) < 2 or not valid.any():
             continue
+        samples = samples.loc[valid]
         positions, distances = _project_with_spatial_grid(
-            output.loc[valid_indexes, ["x", "y"]].to_numpy(dtype=float),
+            xy[valid],
             reference,
             max_distance,
+            300.0 * units_per_meter,
         )
         total = float(reference.distance_along_track.iloc[-1])
-        output.loc[valid_indexes, "distance_along_track"] = positions
-        output.loc[valid_indexes, "track_position"] = positions / total if total else 0.0
-        output.loc[valid_indexes, "distance_to_reference_m"] = distances
-        matched = distances <= max_distance
-        output.loc[valid_indexes[matched], "map_match_quality"] = "matched"
+        endpoints = reference[["x", "y"]].iloc[[0, -1]].to_numpy(dtype=float)
+        loop_length = total if np.linalg.norm(endpoints[0] - endpoints[1]) <= max_distance else None
+        selected = _select_track_projections(
+            samples,
+            positions,
+            distances,
+            loop_length,
+            max_distance,
+            units_per_meter,
+        )
+        matched = selected >= 0
+        output.loc[samples.index, "distance_to_reference_m"] = distances[
+            np.arange(len(samples)), np.maximum(0, selected)
+        ]
+        matched_indexes = samples.index[matched]
+        matched_s = positions[matched, selected[matched]]
+        output.loc[matched_indexes, "distance_along_track"] = matched_s
+        output.loc[matched_indexes, "track_position"] = matched_s / total if total else 0.0
+        output.loc[matched_indexes, "map_match_quality"] = "matched"
         if not corners.empty and matched.any():
             corner_s = corners["distance_along_track"].to_numpy(dtype=float)
             corner_numbers = corners["corner_number"].to_numpy(dtype=int)
-            matched_indexes = valid_indexes[matched]
-            matched_s = positions[matched]
             for start in range(0, len(matched_s), 100_000):
                 values = matched_s[start : start + 100_000]
                 delta = np.abs(values[:, None] - corner_s[None, :])
@@ -294,8 +438,8 @@ def join_car_and_location(
 
 
 def assign_laps(samples: pd.DataFrame, laps: pd.DataFrame) -> pd.DataFrame:
-    if samples.empty:
-        return samples.assign(lap_number=pd.Series(dtype="Int64"))
+    if samples.empty or laps.empty:
+        return samples.assign(lap_number=pd.Series(pd.NA, index=samples.index, dtype="Int64"))
     groups = []
     for values, left in samples.groupby(["session_key", "driver_number"], dropna=False):
         session_key, driver_number = values if isinstance(values, tuple) else (values,)
@@ -358,6 +502,29 @@ class PandasTreatment:
     def __init__(self, records_by_endpoint: dict[str, list[dict[str, Any]]]):
         self.records = records_by_endpoint
 
+    def _starting_grid(self) -> pd.DataFrame:
+        records = self.records.get("starting_grid", [])
+        sessions = self.records.get("sessions", [])
+        context = self.records.get("session_context", sessions)
+        session_keys = {item["payload"].get("session_key") for item in sessions}
+        qualifiers = sprint_qualifiers(item["payload"] for item in context)
+        observed = {
+            (item["payload"].get("session_key"), item["payload"].get("driver_number"))
+            for item in records
+        }
+        source = [*records, *self.records.get("sprint_grid_source", [])]
+        copied = []
+        for sprint, qualifier in qualifiers.items():
+            if sprint not in session_keys:
+                continue
+            for item in source:
+                payload = item["payload"]
+                key = (sprint, payload.get("driver_number"))
+                if payload.get("session_key") == qualifier and key not in observed:
+                    copied.append({**item, "payload": {**payload, "session_key": sprint}})
+                    observed.add(key)
+        return _normalize_simple([*records, *copied], "starting_grid")
+
     def build(self) -> TreatmentResult:
         meetings = _normalize_simple(self.records.get("meetings", []), "meetings")
         sessions = _normalize_simple(self.records.get("sessions", []), "sessions")
@@ -374,7 +541,7 @@ class PandasTreatment:
         championship_teams = _normalize_simple(
             self.records.get("championship_teams", []), "championship_teams"
         )
-        grid = _normalize_simple(self.records.get("starting_grid", []), "starting_grid")
+        grid = self._starting_grid()
         positions = _normalize_simple(self.records.get("position", []), "position")
         intervals = _normalize_simple(self.records.get("intervals", []), "intervals")
         pit = _normalize_simple(self.records.get("pit", []), "pit")
@@ -479,7 +646,8 @@ class PandasTreatment:
                 _number(frame, column)
 
         maps, circuit_versions, track_points, track_corners = self._build_maps(meetings)
-        locations = map_match_locations(locations, maps)
+        # OpenF1 locations and the circuit traces use tenths of a meter.
+        locations = map_match_locations(locations, maps, units_per_meter=10.0)
         joined = join_car_and_location(car, locations)
         joined = assign_laps(joined, laps)
         joined["gear"] = joined["n_gear"] if "n_gear" in joined else pd.NA

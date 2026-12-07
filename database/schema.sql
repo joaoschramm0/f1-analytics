@@ -32,8 +32,30 @@ CREATE TABLE IF NOT EXISTS raw.api_responses (
     payload_hash CHAR(64),
     record_count INTEGER NOT NULL DEFAULT 0,
     error_message TEXT,
-    CHECK (response_payload IS NOT NULL OR error_message IS NOT NULL)
+    archive_path TEXT,
+    archive_sha256 CHAR(64),
+    CONSTRAINT api_responses_has_content CHECK (
+        response_payload IS NOT NULL OR error_message IS NOT NULL
+        OR (archive_path IS NOT NULL AND archive_sha256 IS NOT NULL)
+    )
 );
+
+ALTER TABLE raw.api_responses ADD COLUMN IF NOT EXISTS archive_path TEXT;
+ALTER TABLE raw.api_responses ADD COLUMN IF NOT EXISTS archive_sha256 CHAR(64);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'raw.api_responses'::regclass AND conname = 'api_responses_has_content'
+    ) THEN
+        ALTER TABLE raw.api_responses DROP CONSTRAINT IF EXISTS api_responses_check;
+        ALTER TABLE raw.api_responses ADD CONSTRAINT api_responses_has_content CHECK (
+            response_payload IS NOT NULL OR error_message IS NOT NULL
+            OR (archive_path IS NOT NULL AND archive_sha256 IS NOT NULL)
+        );
+    END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS api_responses_run_idx
     ON raw.api_responses (run_id, endpoint, fetched_at);
@@ -53,8 +75,6 @@ CREATE TABLE IF NOT EXISTS raw.api_records (
 
 CREATE INDEX IF NOT EXISTS api_records_source_key_idx
     ON raw.api_records (endpoint, source_key_hash, first_seen_at DESC);
-CREATE INDEX IF NOT EXISTS api_records_payload_idx
-    ON raw.api_records USING GIN (record_payload jsonb_path_ops);
 CREATE INDEX IF NOT EXISTS api_records_meeting_idx
     ON raw.api_records (
         endpoint,
@@ -443,6 +463,8 @@ CREATE TABLE IF NOT EXISTS mart.session_live_bounds (
     window_size_s INTEGER NOT NULL DEFAULT 60,
     exported_at TIMESTAMPTZ
 );
+
+ALTER TABLE mart.session_live_bounds ADD COLUMN IF NOT EXISTS heavy_pruned_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS driver_track_metrics_position_idx
     ON mart.driver_track_metrics (session_key, lap_number, track_position);

@@ -5,6 +5,9 @@ from typing import Any
 
 import psycopg
 
+from .raw_archive import chunks_dir, saved_archives
+from .session_types import session_kind
+
 
 @dataclass(frozen=True)
 class ValidationIssue:
@@ -269,15 +272,27 @@ class PipelineValidator:
                 scope_params,
             )
             linked_count = cursor.fetchone()[0]
-        report.checks["raw_record_count"] = raw_count
-        report.checks["raw_lineage_count"] = linked_count
-        if raw_count == 0:
+            archives = saved_archives(cursor, session_keys, latest=True)
+        archived_count = 0
+        for _, archive in archives:
+            try:
+                archive.verify(chunks_dir())
+            except (OSError, ValueError) as exc:
+                report.issues.append(ValidationIssue("error", "invalid_raw_parquet", str(exc)))
+            else:
+                archived_count += archive.count
+        report.checks["raw_record_count"] = raw_count + archived_count
+        report.checks["raw_lineage_count"] = linked_count + archived_count
+        report.checks["raw_postgres_record_count"] = raw_count
+        report.checks["raw_parquet_record_count"] = archived_count
+        report.checks["raw_parquet_file_count"] = len(archives)
+        if raw_count + archived_count == 0:
             report.issues.append(
                 ValidationIssue(
                     "error", "no_raw_records", "Não existem registros RAW para o escopo"
                 )
             )
-        elif linked_count == 0:
+        elif linked_count + archived_count == 0:
             report.issues.append(
                 ValidationIssue(
                     "error",
@@ -390,7 +405,10 @@ class PipelineValidator:
                        count(DISTINCT (l.driver_number, l.lap_number)) AS laps,
                        count(DISTINCT r.driver_number) AS results,
                        EXISTS (SELECT 1 FROM core.car_telemetry t
-                               WHERE t.session_key = s.session_key) AS has_telemetry
+                               WHERE t.session_key = s.session_key) AS has_telemetry,
+                       s.session_type, s.session_name,
+                       (SELECT count(*) FROM core.starting_grid g
+                        WHERE g.session_key = s.session_key) AS starting_grid_rows
                   FROM core.sessions s
                   LEFT JOIN core.driver_entries d USING (session_key)
                   LEFT JOIN core.laps l USING (session_key)
@@ -408,6 +426,8 @@ class PipelineValidator:
                 "laps": row[2],
                 "results": row[3],
                 "has_telemetry": row[4],
+                "session_kind": session_kind({"session_type": row[5], "session_name": row[6]}),
+                "starting_grid_rows": row[7],
             }
             for row in rows
         ]

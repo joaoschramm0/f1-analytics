@@ -11,8 +11,10 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
+from .raw_archive import Archive, chunks_dir, merged_records, saved_archives, write_archive
+from .session_types import sprint_qualifiers
+
 PIPELINE_VERSION = "0.1.0"
-RAW_INSERT_BATCH_SIZE = 1000
 
 
 def canonical_json(value: Any) -> str:
@@ -70,6 +72,7 @@ def source_key(endpoint: str, record: dict[str, Any]) -> dict[str, Any]:
 class RawStore:
     def __init__(self, connection: psycopg.Connection):
         self.connection = connection
+        self.chunks_dir = chunks_dir()
 
     @classmethod
     def from_dsn(cls, dsn: str) -> RawStore:
@@ -148,13 +151,18 @@ class RawStore:
             cursor.execute(
                 f"""
                 SELECT response_id, request_url, fetched_at, latency_ms,
-                       http_status, record_count, {payload_column}
+                       http_status, record_count, {payload_column}, archive_path, archive_sha256,
+                       payload_hash
                   FROM raw.api_responses
                  WHERE endpoint = %s
                    AND request_fingerprint = %s
                    AND http_status IS NOT NULL
                    AND http_status < 400
-                   AND response_payload IS NOT NULL
+                   AND (archive_path IS NOT NULL OR (response_payload IS NOT NULL
+                       AND record_count = (
+                           SELECT count(*) FROM raw.response_records rr
+                           WHERE rr.response_id = raw.api_responses.response_id
+                       )))
                  ORDER BY response_id DESC
                  LIMIT 1
                 """,
@@ -163,6 +171,11 @@ class RawStore:
             row = cursor.fetchone()
         if row is None:
             return None
+        if row[7] is not None:
+            try:
+                Archive(Path(row[7]), row[8], row[5], row[9]).verify(self.chunks_dir)
+            except (OSError, ValueError):
+                return None
         return {
             "response_id": row[0],
             "request_url": row[1],
@@ -185,12 +198,22 @@ class RawStore:
         latency_ms: int,
         payload: Any | None,
         error_message: str | None,
+        *,
+        archive_scope: tuple[int, int] | None = None,
     ) -> int:
-        payload_hash = sha256_json(payload) if payload is not None else None
         request_fingerprint = sha256_json({"endpoint": endpoint, "params": request_params})
-        record_count = (
-            len(payload) if isinstance(payload, list) else (1 if payload is not None else 0)
+        archive = None
+        if archive_scope is not None and payload is not None:
+            year, meeting = archive_scope
+            archive = write_archive(
+                self.chunks_dir, endpoint, year, meeting, request_params, payload
+            )
+        payload_hash = (
+            archive.payload_hash
+            if archive
+            else (sha256_json(payload) if payload is not None else None)
         )
+        record_count = len(payload) if isinstance(payload, list) else int(payload is not None)
         with self.connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -198,8 +221,8 @@ class RawStore:
                     (run_id, endpoint, request_url, request_params,
                      request_fingerprint, attempt, http_status, fetched_at,
                      latency_ms, response_payload, payload_hash, record_count,
-                     error_message)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                     error_message, archive_path, archive_sha256)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING response_id
                 """,
                 (
@@ -212,10 +235,12 @@ class RawStore:
                     http_status,
                     fetched_at,
                     latency_ms,
-                    Jsonb(payload) if payload is not None else None,
+                    Jsonb(payload) if payload is not None and archive is None else None,
                     payload_hash,
                     record_count,
                     error_message,
+                    archive.path.as_posix() if archive else None,
+                    archive.sha256 if archive else None,
                 ),
             )
             response_id = cursor.fetchone()[0]
@@ -229,60 +254,50 @@ class RawStore:
         for record in records:
             if not isinstance(record, dict):
                 continue
-            key = source_key(endpoint, record)
+            key = canonical_json(source_key(endpoint, record))
+            body = canonical_json(record)
             prepared.append(
                 (
                     endpoint,
-                    Jsonb(key),
-                    sha256_json(key),
-                    Jsonb(record),
-                    sha256_json(record),
+                    key,
+                    hashlib.sha256(key.encode()).hexdigest(),
+                    body,
+                    hashlib.sha256(body.encode()).hexdigest(),
                     first_seen_at,
                 )
             )
         if not prepared:
             return 0
 
-        insert_query = """
-            INSERT INTO raw.api_records
-                (endpoint, source_key, source_key_hash, record_payload,
-                 record_hash, first_seen_at)
-            VALUES (%s, %s, %s, %s, %s, %s)
-            ON CONFLICT (endpoint, source_key_hash, record_hash)
-            DO UPDATE SET endpoint = EXCLUDED.endpoint
-        """
-        lineage_query = """
-            INSERT INTO raw.response_records (response_id, record_id)
-            VALUES (%s, %s)
-            ON CONFLICT DO NOTHING
-        """
         with self.connection.cursor() as cursor:
-            for start in range(0, len(prepared), RAW_INSERT_BATCH_SIZE):
-                batch = prepared[start : start + RAW_INSERT_BATCH_SIZE]
-                cursor.executemany(insert_query, batch)
-
-                identity_values = [(item[2], item[4]) for item in batch]
-                values_sql = ", ".join("(%s, %s)" for _ in identity_values)
-                identity_params = [value for pair in identity_values for value in pair]
-                identity_params.append(endpoint)
-                cursor.execute(
-                    f"""
-                    SELECT ar.source_key_hash, ar.record_hash, ar.record_id
-                      FROM raw.api_records ar
-                      JOIN (VALUES {values_sql}) AS incoming(source_key_hash, record_hash)
-                        ON incoming.source_key_hash = ar.source_key_hash
-                       AND incoming.record_hash = ar.record_hash
-                     WHERE ar.endpoint = %s
-                    """,
-                    identity_params,
-                )
-                record_ids = {(row[0], row[1]): row[2] for row in cursor.fetchall()}
-                lineage = [
-                    (response_id, record_ids[(item[2], item[4])])
-                    for item in batch
-                    if (item[2], item[4]) in record_ids
-                ]
-                cursor.executemany(lineage_query, lineage)
+            cursor.execute("""
+                CREATE TEMP TABLE incoming_raw_records (
+                    endpoint text, source_key jsonb, source_key_hash char(64),
+                    record_payload jsonb, record_hash char(64), first_seen_at timestamptz
+                ) ON COMMIT DROP
+            """)
+            with cursor.copy("COPY incoming_raw_records FROM STDIN") as copy:
+                for row in prepared:
+                    copy.write_row(row)
+            cursor.execute("ANALYZE incoming_raw_records")
+            cursor.execute("""
+                INSERT INTO raw.api_records
+                    (endpoint, source_key, source_key_hash, record_payload, record_hash, first_seen_at)
+                SELECT endpoint, source_key, source_key_hash, record_payload, record_hash, first_seen_at
+                FROM incoming_raw_records
+                ORDER BY endpoint, source_key_hash, record_hash
+                ON CONFLICT (endpoint, source_key_hash, record_hash) DO NOTHING
+            """)
+            cursor.execute(
+                """
+                INSERT INTO raw.response_records (response_id, record_id)
+                SELECT %s, record.record_id
+                FROM incoming_raw_records incoming
+                JOIN raw.api_records record USING (endpoint, source_key_hash, record_hash)
+                ON CONFLICT DO NOTHING
+                """,
+                (response_id,),
+            )
         self.connection.commit()
         return len(prepared)
 
@@ -422,7 +437,19 @@ class RawStore:
                 include_request_params=True,
             ):
                 grouped.setdefault("circuit_info", []).append(item)
+        keys = (
+            session_keys
+            if session_keys is not None
+            else [item["payload"]["session_key"] for item in grouped.get("sessions", [])]
+        )
+        self._merge_archives(grouped, keys)
         return grouped
+
+    def _merge_archives(self, grouped, session_keys):
+        if session_keys:
+            with self.connection.cursor() as cursor:
+                archives = saved_archives(cursor, session_keys, latest=True)
+            merged_records(grouped, archives, self.chunks_dir)
 
     def records_for_session(
         self, meeting_key: int, session_key: int, latest: bool = True
@@ -442,6 +469,12 @@ class RawStore:
         for item in self.records(latest=latest, session_keys=[session_key]):
             if item["endpoint"] not in {"meetings", "sessions", "circuit_info"}:
                 grouped.setdefault(item["endpoint"], []).append(item)
+        qualifier = sprint_qualifiers(item["payload"] for item in sessions).get(session_key)
+        if qualifier is not None:
+            grouped["sprint_grid_source"] = self.records(
+                endpoint="starting_grid", latest=latest, session_keys=[qualifier]
+            )
+            grouped["session_context"] = sessions
         circuit_keys = {
             int(item["payload"]["circuit_key"])
             for item in meetings
@@ -453,6 +486,7 @@ class RawStore:
             circuit_keys=circuit_keys,
             include_request_params=True,
         )
+        self._merge_archives(grouped, [session_key])
         return grouped
 
     def count(self, table: str) -> int:

@@ -9,6 +9,7 @@ from typing import Any
 
 from .exporter import export_chunks
 from .pipeline import IngestionPipeline, RequestSpec
+from .prune import prune_heavy
 from .raw_store import RawStore
 from .source import FetchAttempt, FetchResult, OpenF1Client
 from .transform import PandasTreatment, TreatmentStore
@@ -236,6 +237,19 @@ def export(args) -> None:
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
 
 
+def prune(args) -> None:
+    store = RawStore.from_dsn(args.database_url)
+    try:
+        report = prune_heavy(
+            store.connection, args.meeting_key, args.chunks_dir, confirm=args.confirm
+        )
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    finally:
+        store.close()
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+
+
 def _add_scope_arguments(parser, include_session: bool = False) -> None:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--year", type=int, help="Filtrar a temporada")
@@ -302,6 +316,18 @@ def main() -> None:
     )
     chunks.add_argument("--upload-r2", action="store_true")
     chunks.set_defaults(function=export)
+
+    cleanup = subparsers.add_parser(
+        "prune-heavy", help="Verify exports and preview heavy row cleanup"
+    )
+    cleanup.add_argument("--meeting-key", type=int, required=True)
+    cleanup.add_argument("--chunks-dir", type=Path, default=Path("data/r2-export"))
+    mode = cleanup.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="Report without deleting (default)")
+    mode.add_argument(
+        "--confirm", action="store_true", help="Delete only after verifying all exports"
+    )
+    cleanup.set_defaults(function=prune)
 
     args = parser.parse_args()
     args.function(args)

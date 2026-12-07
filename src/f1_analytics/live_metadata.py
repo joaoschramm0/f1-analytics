@@ -74,7 +74,10 @@ REFRESH_BOUNDS = """
         t_start = excluded.t_start, t_end = excluded.t_end, duration_s = excluded.duration_s,
         total_laps = excluded.total_laps,
         window_size_s = coalesce(%(window)s, session_live_bounds.window_size_s),
-        exported_at = CASE WHEN %(invalidate)s THEN NULL ELSE session_live_bounds.exported_at END
+        exported_at = CASE WHEN %(invalidate)s THEN NULL ELSE session_live_bounds.exported_at END,
+        heavy_pruned_at = CASE
+            WHEN %(invalidate)s THEN NULL ELSE session_live_bounds.heavy_pruned_at
+        END
     RETURNING t_start, t_end, duration_s, total_laps
 """
 

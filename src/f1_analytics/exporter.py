@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import os
 import re
+import shutil
 from collections.abc import Iterator
+from fcntl import LOCK_EX, flock
 from itertools import groupby
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,6 +18,8 @@ from typing import Any
 import psycopg
 
 from .live_metadata import ELIGIBLE_LAP, USABLE_SAMPLE, refresh_live_metadata
+from .raw_archive import chunks_dir, saved_archives
+from .session_types import session_kind
 
 CATEGORIES = ("live", "telemetry", "raw")
 RAW_BATCH_SIZE = 25_000
@@ -41,7 +46,10 @@ TELEMETRY_SQL = f"""
 # for both adjacent windows, whose bucket winners are chosen independently.
 LIVE_SQL = """
     WITH samples AS (
-        SELECT driver_number, track_position, speed, gear, throttle, brake, rpm, lap_number,
+        SELECT driver_number,
+            CASE WHEN map_match_quality = 'matched' AND track_position BETWEEN 0 AND 1
+                THEN track_position ELSE NULL END AS track_position,
+            speed, gear, throttle, brake, rpm, lap_number,
             recorded_at, extract(epoch FROM recorded_at - %(start)s::timestamptz) AS t_s
         FROM mart.driver_track_metrics
         WHERE session_key = %(session)s AND recorded_at BETWEEN %(start)s AND %(end)s
@@ -72,16 +80,24 @@ SESSION_SCOPE_SQL = """
     ORDER BY s.session_key
 """
 
-RAW_SQL = """
+RAW_SCOPE_SQL = """
+    coalesce(record_payload->>'meeting_key', record_payload->>'meetingKey') = %(meeting)s
+    OR coalesce(record_payload->>'session_key', source_key->>'session_key') = ANY(%(sessions)s)
+"""
+
+RAW_SQL = f"""
     SELECT endpoint, record_id, source_key::text, record_payload::text,
         source_key_hash, record_hash, first_seen_at
     FROM raw.api_records
-    WHERE coalesce(record_payload->>'meeting_key', record_payload->>'meetingKey') = %(meeting)s
-        OR coalesce(record_payload->>'session_key', source_key->>'session_key') = ANY(%(sessions)s)
+    WHERE {RAW_SCOPE_SQL}
         OR (endpoint = 'circuit_info'
             AND coalesce(record_payload->>'circuit_key', record_payload->>'circuitKey',
                          source_key->>'circuit_key') = %(circuit)s
-            AND coalesce(record_payload->>'year', source_key->>'year', %(year)s) = %(year)s)
+            AND (coalesce(record_payload->>'year', source_key->>'year', %(year)s) = %(year)s
+                OR record_id IN (
+                    SELECT raw_record_id FROM core.circuit_versions
+                    WHERE meeting_key = %(meeting_id)s AND raw_record_id IS NOT NULL
+                )))
     ORDER BY endpoint, record_id
 """
 
@@ -130,6 +146,15 @@ def _raw_scope(cursor, meeting_key):
 def _archive_raw(connection, stage: Path, meeting: dict, arrow, parquet) -> None:
     with connection.cursor() as cursor:
         session_keys = _raw_scope(cursor, meeting["meeting_key"])
+        archives = saved_archives(cursor, session_keys)
+    for _, archive in archives:
+        source = archive.verify(chunks_dir())
+        target = stage / archive.path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            target.hardlink_to(source)
+        except OSError:
+            shutil.copyfile(source, target)
     schema = arrow.schema(
         [
             ("record_id", arrow.int64()),
@@ -147,6 +172,7 @@ def _archive_raw(connection, stage: Path, meeting: dict, arrow, parquet) -> None
             RAW_SQL,
             {
                 "meeting": str(meeting["meeting_key"]),
+                "meeting_id": meeting["meeting_key"],
                 "sessions": session_keys,
                 "circuit": str(meeting["circuit_key"]),
                 "year": str(meeting["year"]),
@@ -216,6 +242,95 @@ def _manifest_files(stage: Path) -> tuple[list[Path], dict]:
     return files, stats
 
 
+def file_entry(root: Path, path: Path) -> dict:
+    with (root / path).open("rb") as file:
+        return {
+            "bytes": os.fstat(file.fileno()).st_size,
+            "sha256": hashlib.file_digest(file, "sha256").hexdigest(),
+        }
+
+
+def _inventory_stats(inventory: dict) -> dict:
+    stats = {category: {"files": 0, "bytes": 0} for category in CATEGORIES}
+    for key, entry in inventory.items():
+        category = stats[key.split("/", 1)[0]]
+        category["files"] += 1
+        category["bytes"] += entry["bytes"]
+    return stats
+
+
+def _legacy_inventory(root: Path, manifest: dict) -> dict:
+    dirs = [
+        root / category / str(row["session_key"])
+        for row in manifest["sessions"]
+        for category in ("live", "telemetry")
+    ] + [root / "raw" / str(row["year"]) / str(row["meeting_key"]) for row in manifest["meetings"]]
+    files = {
+        path.relative_to(root).as_posix(): file_entry(root, path.relative_to(root))
+        for directory in dirs
+        if directory.is_dir()
+        for path in directory.iterdir()
+        if path.is_file() and path.suffix in {".gz", ".parquet"}
+    }
+    if _inventory_stats(files) != manifest["categories"]:
+        raise ValueError("Arquivos do manifesto anterior divergem das contagens registradas.")
+    return files
+
+
+def merge_manifest(root, stage, files, meetings, sessions, include_raw_parquet) -> dict:
+    manifest_file = root / "manifest.json"
+    old = json.loads(manifest_file.read_text()) if manifest_file.exists() else {}
+    all_meetings = {row["meeting_key"]: row for row in old.get("meetings", [])} | meetings
+    all_sessions = {
+        row["session_key"]: {"window_size_s": old.get("window_size_s"), **row}
+        for row in old.get("sessions", [])
+    } | {row["session_key"]: row for row in sessions}
+    inventory = old.get("artifacts")
+    if inventory is None:
+        inventory = _legacy_inventory(root, old) if old else {}
+    replaced = {
+        (category, str(row["session_key"]))
+        for row in sessions
+        for category in ("live", "telemetry")
+    }
+    raw_replaced = {(str(row["year"]), str(row["meeting_key"])) for row in meetings.values()}
+    inventory = {
+        key: entry
+        for key, entry in inventory.items()
+        if tuple(key.split("/")[:2]) not in replaced
+        and not (
+            include_raw_parquet
+            and key.startswith("raw/")
+            and tuple(key.split("/")[1:3]) in raw_replaced
+        )
+    }
+    inventory.update({path.as_posix(): file_entry(stage, path) for path in files})
+    prefix_by_meeting = {key: [f"raw/{row['year']}/{key}/"] for key, row in all_meetings.items()}
+    for row in all_sessions.values():
+        prefix_by_meeting[row["meeting_key"]].extend(
+            f"{category}/{row['session_key']}/" for category in ("live", "telemetry")
+        )
+    window_sizes = {row["window_size_s"] for row in all_sessions.values()}
+    return {
+        "manifest_version": 2,
+        "meetings": list(all_meetings.values()),
+        "sessions": list(all_sessions.values()),
+        "window_size_s": next(iter(window_sizes)) if len(window_sizes) == 1 else None,
+        "categories": _inventory_stats(inventory),
+        "per_meeting": {
+            str(key): _inventory_stats(
+                {
+                    path: entry
+                    for path, entry in inventory.items()
+                    if path.startswith(tuple(prefixes))
+                }
+            )
+            for key, prefixes in prefix_by_meeting.items()
+        },
+        "artifacts": inventory,
+    }
+
+
 def export_chunks(
     connection: psycopg.Connection,
     out_dir: Path,
@@ -246,6 +361,15 @@ def export_chunks(
             cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             cursor.execute(SESSION_SCOPE_SQL, {"meeting": meeting_key, "session": session_key})
             selected = cursor.fetchall()
+            cursor.execute(
+                "SELECT session_key FROM mart.session_live_bounds "
+                "WHERE session_key = ANY(%s) AND heavy_pruned_at IS NOT NULL",
+                ([row[0] for row in selected],),
+            )
+            if cursor.fetchone():
+                raise ValueError(
+                    "O escopo contém telemetria já limpa. Refaça a ingestão e o tratamento antes de exportar."
+                )
         if not selected:
             raise ValueError("O escopo informado não contém sessões tratadas.")
         sessions = []
@@ -265,24 +389,23 @@ def export_chunks(
             for meeting in meetings.values():
                 _archive_raw(connection, stage, meeting, pyarrow, pyarrow.parquet)
 
-        files, stats = _manifest_files(stage)
-        manifest = {
-            "meetings": list(meetings.values()),
-            "sessions": sessions,
-            "window_size_s": window_size,
-            "categories": stats,
-        }
-        manifest_file = Path("manifest.json")
-        (stage / manifest_file).write_text(
-            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
-        )
-        if r2:
+        files, _ = _manifest_files(stage)
+        with (out_dir / ".manifest.lock").open("a") as lock:
+            flock(lock, LOCK_EX)
+            manifest = merge_manifest(
+                out_dir, stage, files, meetings, sessions, include_raw_parquet
+            )
+            manifest_file = Path("manifest.json")
+            (stage / manifest_file).write_text(
+                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+            )
+            if r2:
+                for relative in [*files, manifest_file]:
+                    _upload(*r2, stage, relative)
             for relative in [*files, manifest_file]:
-                _upload(*r2, stage, relative)
-        for relative in [*files, manifest_file]:
-            target = out_dir / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            (stage / relative).replace(target)
+                target = out_dir / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                (stage / relative).replace(target)
         with connection.cursor() as cursor:
             cursor.execute(
                 "UPDATE mart.session_live_bounds SET exported_at = clock_timestamp() "
@@ -313,7 +436,9 @@ def _export_session(connection, stage, key, name, kind, parent, window_size) -> 
         "session_key": key,
         "session_name": name,
         "session_type": kind,
+        "session_kind": session_kind({"session_type": kind, "session_name": name}),
         "meeting_key": parent,
+        "window_size_s": window_size,
         "t_start": start.isoformat() if start is not None else None,
         "t_end": end.isoformat() if end is not None else None,
         "duration_s": duration,
