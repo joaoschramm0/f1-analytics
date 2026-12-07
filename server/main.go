@@ -86,6 +86,9 @@ func run() error {
 	router.HandleFunc("GET /api/v1/telemetry", handlers.telemetry)
 	router.HandleFunc("GET /api/v1/strategy", handlers.strategy)
 	router.HandleFunc("GET /api/v1/race-context", handlers.raceContext)
+	router.HandleFunc("GET /api/v1/live/meta", handlers.liveMeta)
+	router.HandleFunc("GET /api/v1/live/window", handlers.liveWindow)
+	router.HandleFunc("GET /api/v1/live/stream", handlers.liveStream)
 
 	frontendDir := filepath.Dir(index)
 	router.HandleFunc("GET /portraits/2026/{file}", serveStaticDir(filepath.Join(frontendDir, "portraits", "2026"), ".webp"))
