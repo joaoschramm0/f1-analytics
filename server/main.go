@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -19,8 +20,9 @@ import (
 )
 
 const (
-	databaseTimeout = 15 * time.Second
-	defaultListen   = "127.0.0.1:8080"
+	databaseTimeout  = 15 * time.Second
+	defaultListen    = "127.0.0.1:8080"
+	readCacheControl = "public, max-age=60"
 )
 
 //go:embed catalog.sql
@@ -48,10 +50,16 @@ var strategySQL string
 var raceContextSQL string
 
 type api struct {
-	db             *pgxpool.Pool
+	db             database
 	chunks         chunkStore
 	lapQueries     string
 	liveClockQuery string
+}
+
+type database interface {
+	Ping(context.Context) error
+	QueryRow(context.Context, string, ...any) pgx.Row
+	Query(context.Context, string, ...any) (pgx.Rows, error)
 }
 
 func main() {
@@ -71,11 +79,10 @@ func run() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	config, err := pgxpool.ParseConfig(databaseURL)
+	config, err := poolConfig(databaseURL)
 	if err != nil {
 		return errors.New("DATABASE_URL inválida")
 	}
-	config.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
 	db, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return errors.New("não foi possível iniciar o pool PostgreSQL")
@@ -104,6 +111,9 @@ func run() error {
 	})
 
 	addr := os.Getenv("LISTEN_ADDR")
+	if addr == "" && os.Getenv("PORT") != "" {
+		addr = net.JoinHostPort("0.0.0.0", os.Getenv("PORT"))
+	}
 	if addr == "" {
 		addr = defaultListen
 	}
@@ -118,7 +128,23 @@ func run() error {
 	return server.ListenAndServe()
 }
 
+func poolConfig(databaseURL string) (*pgxpool.Config, error) {
+	config, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, err
+	}
+	config.MaxConnIdleTime = 2 * time.Minute
+	config.MaxConnLifetime = 30 * time.Minute
+	config.MaxConnLifetimeJitter = 5 * time.Minute
+	config.HealthCheckPeriod = 30 * time.Second
+	if _, configured := config.ConnConfig.RuntimeParams["default_transaction_read_only"]; !configured {
+		config.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
+	}
+	return config, nil
+}
+
 func (a api) registerRoutes(router *http.ServeMux) {
+	router.HandleFunc("GET /healthz", a.health)
 	router.HandleFunc("GET /api/v1/config", a.chunks.config)
 	router.HandleFunc("GET /api/v1/meetings", a.meetings)
 	router.HandleFunc("GET /api/v1/sessions", a.sessions)
@@ -176,7 +202,7 @@ func (a api) meetings(w http.ResponseWriter, r *http.Request) {
 		value := int32(number)
 		year = &value
 	}
-	a.query(w, r, "GPs indisponíveis.", catalogSQL+meetingsSQL, year)
+	a.query(w, r, readCacheControl, "GPs indisponíveis.", catalogSQL+meetingsSQL, year)
 }
 
 func (a api) sessions(w http.ResponseWriter, r *http.Request) {
@@ -193,7 +219,7 @@ func (a api) sessions(w http.ResponseWriter, r *http.Request) {
 		}
 		meeting = &number
 	}
-	a.query(w, r, "Sessões indisponíveis.", catalogSQL+sessionsSQL, meeting)
+	a.query(w, r, readCacheControl, "Sessões indisponíveis.", catalogSQL+sessionsSQL, meeting)
 }
 
 func (a api) session(w http.ResponseWriter, r *http.Request) {
@@ -205,7 +231,7 @@ func (a api) session(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	a.query(w, r, "Sessão indisponível.", a.lapQueries+sessionSQL, sk, nil)
+	a.query(w, r, readCacheControl, "Sessão indisponível.", a.lapQueries+sessionSQL, sk, nil)
 }
 
 func (a api) telemetry(w http.ResponseWriter, r *http.Request) {
@@ -226,7 +252,7 @@ func (a api) telemetry(w http.ResponseWriter, r *http.Request) {
 	if a.chunks.serve(w, r, fmt.Sprintf("telemetry/%d/%d_%d.json.gz", sk, driver, lap)) {
 		return
 	}
-	a.query(w, r, "Telemetria indisponível para este piloto e volta.", a.lapQueries+telemetrySQL, sk, int32(driver), int32(lap))
+	a.query(w, r, "", "Telemetria indisponível para este piloto e volta.", a.lapQueries+telemetrySQL, sk, int32(driver), int32(lap))
 }
 
 func (a api) strategy(w http.ResponseWriter, r *http.Request) {
@@ -238,7 +264,7 @@ func (a api) strategy(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	a.query(w, r, "Estratégia indisponível para esta sessão.", strategySQL, sk)
+	a.query(w, r, readCacheControl, "Estratégia indisponível para esta sessão.", strategySQL, sk)
 }
 
 func (a api) raceContext(w http.ResponseWriter, r *http.Request) {
@@ -250,7 +276,7 @@ func (a api) raceContext(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	a.query(w, r, "Contexto indisponível para esta sessão.", raceContextSQL, sk)
+	a.query(w, r, readCacheControl, "Contexto indisponível para esta sessão.", raceContextSQL, sk)
 }
 
 func requestQuery(w http.ResponseWriter, r *http.Request) (url.Values, bool) {
@@ -289,7 +315,7 @@ func positiveInteger(values []string, bitSize int) (int64, bool) {
 	return number, err == nil && number > 0
 }
 
-func (a api) query(w http.ResponseWriter, r *http.Request, unavailable, sql string, args ...any) {
+func (a api) query(w http.ResponseWriter, r *http.Request, cacheControl, unavailable, sql string, args ...any) {
 	ctx, cancel := context.WithTimeout(r.Context(), databaseTimeout)
 	defer cancel()
 	var result json.RawMessage
@@ -299,6 +325,9 @@ func (a api) query(w http.ResponseWriter, r *http.Request, unavailable, sql stri
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if cacheControl != "" {
+		w.Header().Set("Cache-Control", cacheControl)
+	}
 	_, _ = w.Write(result)
 }
 

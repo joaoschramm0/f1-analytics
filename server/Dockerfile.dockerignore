@@ -1,0 +1,8 @@
+**
+!server/
+!server/*.go
+!server/*.sql
+!server/go.mod
+!server/go.sum
+!frontend/
+!frontend/**

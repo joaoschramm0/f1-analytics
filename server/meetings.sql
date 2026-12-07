@@ -9,7 +9,9 @@ SELECT coalesce(json_agg(json_build_object(
     'dateStart', m.date_start,
     'dateEnd', m.date_end,
     'sessionCount', s.session_count,
-    'raceSessionKey', s.main_session_key
+    'raceSessionKey', s.main_session_key,
+    'hasSprint', s.sprint_session_key IS NOT NULL,
+    'sprintSessionKey', s.sprint_session_key
 ) ORDER BY coalesce(m.date_start, s.latest_session_start) DESC NULLS LAST, m.meeting_key DESC), '[]'::json)
 FROM core.meetings m
 JOIN meeting_sessions s USING (meeting_key)

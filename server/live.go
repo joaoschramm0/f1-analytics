@@ -54,7 +54,7 @@ func (a api) liveMeta(w http.ResponseWriter, r *http.Request) {
 	}
 	sk, ok := a.sessionKeyParam(w, r, query)
 	if ok {
-		a.query(w, r, "Sessão indisponível.", a.liveClockQuery+liveMetaSQL, sk)
+		a.query(w, r, readCacheControl, "Sessão indisponível.", a.liveClockQuery+liveMetaSQL, sk)
 	}
 }
 

@@ -84,10 +84,10 @@ SELECT json_build_object(
     'meetingName', session_info.meeting_name,
     'meetingKey', session_info.meeting_key,
     'year', session_info.year,
-    'track', trace.track,
-    'fractions', trace.fractions,
-    'corners', corners.values,
-    'drivers', (
+    'track', coalesce(trace.track, '[]'::json),
+    'fractions', coalesce(trace.fractions, '[]'::json),
+    'corners', coalesce(corners.values, '[]'::json),
+    'drivers', coalesce((
         SELECT json_agg(json_build_object(
             'number', driver_number,
             'name', initcap(full_name),
@@ -126,10 +126,8 @@ SELECT json_build_object(
             ), '[]'::json)
         ) ORDER BY result_position NULLS LAST, driver_number)
         FROM drivers
-    )
+    ), '[]'::json)
 )
 FROM session_info
 CROSS JOIN trace
 CROSS JOIN corners
-WHERE trace.track IS NOT NULL AND corners.values IS NOT NULL
-    AND EXISTS (SELECT 1 FROM drivers)

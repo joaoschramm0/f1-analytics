@@ -5,7 +5,8 @@ SELECT COALESCE(
             'type', session_type,
             'name', session_name,
             'dateStart', date_start,
-            'circuit', circuit_short_name
+            'circuit', circuit_short_name,
+            'isLiveEligible', coalesce(session_name IN ('Race', 'Sprint') OR session_type = 'Race', false)
         ) ORDER BY date_start, session_key
     ),
     '[]'::json

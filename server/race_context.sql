@@ -76,6 +76,33 @@ WITH session_info AS (
     ) AS values
     FROM core.overtakes
     WHERE session_key = $1
+), grid_session AS (
+    SELECT g.session_key
+    FROM core.starting_grid g
+    CROSS JOIN session_info si
+    LEFT JOIN core.sessions src ON src.session_key = g.session_key
+    WHERE g.session_key = si.session_key
+        OR (
+            g.meeting_key = si.meeting_key
+            AND si.session_name IS DISTINCT FROM 'Race'
+            AND (si.session_name = 'Sprint' OR si.session_type = 'Sprint')
+            AND src.session_name IN ('Sprint Qualifying', 'Sprint Shootout')
+        )
+        OR (
+            g.meeting_key = si.meeting_key
+            AND (si.session_name = 'Race' OR (
+                si.session_type = 'Race'
+                AND coalesce(si.session_name, '') NOT IN ('Sprint', 'Sprint Qualifying', 'Sprint Shootout')
+            ))
+            AND src.session_type IS DISTINCT FROM 'Sprint'
+            AND src.session_name IS DISTINCT FROM 'Sprint'
+            AND src.session_name IS DISTINCT FROM 'Sprint Qualifying'
+            AND src.session_name IS DISTINCT FROM 'Sprint Shootout'
+        )
+    ORDER BY (g.session_key = si.session_key) DESC,
+        (src.session_name = 'Qualifying') DESC NULLS LAST,
+        src.date_start DESC NULLS LAST, g.session_key DESC
+    LIMIT 1
 ), starting_grid_data AS (
     SELECT COALESCE(
         json_agg(json_build_object(
@@ -86,10 +113,7 @@ WITH session_info AS (
         '[]'::json
     ) AS values
     FROM core.starting_grid sg
-    JOIN session_info si ON (
-        sg.session_key = si.session_key
-        OR (si.session_type = 'Race' AND sg.meeting_key = si.meeting_key)
-    )
+    JOIN grid_session gs USING (session_key)
 ), results_data AS (
     SELECT COALESCE(
         json_agg(json_build_object(

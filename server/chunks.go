@@ -25,6 +25,17 @@ func newChunkStore(dir, publicURL string) chunkStore {
 	return chunkStore{dir: dir, publicURL: strings.TrimRight(publicURL, "/")}
 }
 
+func (s chunkStore) mode() string {
+	switch {
+	case s.publicURL != "":
+		return "r2"
+	case s.dir != "":
+		return "local"
+	default:
+		return "postgres"
+	}
+}
+
 func (s chunkStore) config(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(struct {
