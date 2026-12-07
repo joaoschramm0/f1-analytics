@@ -444,7 +444,7 @@
 }
 
 .f1s-kpi {
-  padding: 10px 12px;
+  padding: var(--panel-pad);
   border: 1px solid var(--f1s-line-soft);
   border-radius: 4px;
   background: var(--f1s-panel-alt);
@@ -658,7 +658,7 @@
     height: 100%;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr);
-    gap: 1px;
+    gap: var(--panel-seam);
     background: var(--f1s-line);
   }
 
@@ -666,7 +666,7 @@
     min-height: 0;
     height: 100%;
     overflow: hidden;
-    padding: 10px 14px;
+    padding: var(--panel-pad);
     gap: 8px;
   }
 

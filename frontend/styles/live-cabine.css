@@ -82,7 +82,7 @@
 .live-bento .lc-panel {
   border: 0;
   border-radius: 0;
-  padding: 10px 12px;
+  padding: var(--panel-pad);
 }
 .lc-map-panel {
   flex: 1;
@@ -210,7 +210,7 @@
 .lc-car:focus-visible .lc-halo { stroke: white; }
 
 /* Cockpit compacting for single-screen bento */
-.live-bento .lc-cockpit-panel { padding: 10px 12px; }
+.live-bento .lc-cockpit-panel { padding: var(--panel-pad); }
 .live-bento .lc-cockpit-panel .lc-title { margin-bottom: 6px; font-size: 0.85rem; }
 .live-bento .lc-card { padding: 8px 10px; }
 .live-bento .lc-name { font-size: 1.05rem; margin: 2px 0 4px; }

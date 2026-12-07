@@ -294,6 +294,23 @@
 
   /* ── 3. renderRaceTab(containerEl, state) ───────────────────────────────── */
 
+  const chartRenderers = new WeakMap();
+  const chartSizes = new ResizeObserver(entries => {
+    for (const {target} of entries) {
+      if (target.clientWidth && target.clientHeight) {
+        chartRenderers.get(target)?.(target, target.clientWidth, target.clientHeight);
+      }
+    }
+  });
+
+  function responsiveChart(panel, draw) {
+    const wrap = el('div', 'rc-chart-wrap');
+    chartRenderers.set(wrap, draw);
+    chartSizes.observe(wrap);
+    panel.append(wrap);
+    return wrap;
+  }
+
   function renderWeatherChartPanel(weather) {
     const panel = el('section', 'rc-panel rc-weather-panel');
     const head = el('div', 'rc-panel-head');
@@ -341,99 +358,97 @@
     const yMax = Math.ceil((rawMax + 2) / 2) * 2;
     const ySpan = Math.max(4, yMax - yMin);
 
-    const W = 560;
-    const H = 190;
-    const padL = 40;
-    const padR = 14;
-    const padT = 12;
-    const padB = 24;
-    const plotW = W - padL - padR;
-    const plotH = H - padT - padB;
+    responsiveChart(panel, (wrap, W, H) => {
+      const padL = 40;
+      const padR = 14;
+      const padT = 12;
+      const padB = 24;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
 
-    const xOf = (ts) => padL + ((ts - tMin) / (tMax - tMin)) * plotW;
-    const yOf = (val) => padT + plotH - ((val - yMin) / ySpan) * plotH;
+      const xOf = (ts) => padL + ((ts - tMin) / (tMax - tMin)) * plotW;
+      const yOf = (val) => padT + plotH - ((val - yMin) / ySpan) * plotH;
 
-    const wrap = el('div', 'rc-chart-wrap');
-    const chart = svgEl(wrap, 'svg', {
-      class: 'rc-chart',
-      viewBox: `0 0 ${W} ${H}`,
-      role: 'img',
-      'aria-label': 'Evolução das temperaturas da pista e do ar ao longo da sessão',
-    });
-
-    // Rainfall highlight bands
-    for (let i = 0; i < samples.length; i++) {
-      if ((toNum(samples[i].rainfall) || 0) > 0) {
-        const x1 = xOf(times[i]);
-        const nextTs = i + 1 < times.length ? times[i + 1] : tMax;
-        const x2 = Math.max(x1 + 2, xOf(nextTs));
-        svgEl(chart, 'rect', {
-          x: x1.toFixed(1),
-          y: padT,
-          width: (x2 - x1).toFixed(1),
-          height: plotH,
-          fill: 'rgba(56, 189, 248, 0.16)',
-        });
-      }
-    }
-
-    // Horizontal grid & Y ticks
-    const yTicks = 4;
-    for (let i = 0; i <= yTicks; i++) {
-      const val = yMin + (ySpan * i) / yTicks;
-      const y = yOf(val);
-      svgEl(chart, 'line', {
-        x1: padL, x2: W - padR, y1: y.toFixed(1), y2: y.toFixed(1),
-        stroke: '#2b2b30', 'stroke-width': 1,
+      wrap.replaceChildren();
+      const chart = svgEl(wrap, 'svg', {
+        class: 'rc-chart',
+        viewBox: `0 0 ${W} ${H}`,
+        role: 'img',
+        'aria-label': 'Evolução das temperaturas da pista e do ar ao longo da sessão',
       });
-      svgEl(chart, 'text', {
-        x: padL - 6, y: (y + 3.5).toFixed(1),
-        'text-anchor': 'end', 'font-size': 10,
-      }, `${fmtNum(val, 0)}°`);
-    }
 
-    // X-axis time labels
-    const xTicks = 4;
-    for (let i = 0; i <= xTicks; i++) {
-      const ts = tMin + ((tMax - tMin) * i) / xTicks;
-      const x = xOf(ts);
-      svgEl(chart, 'text', {
-        x: x.toFixed(1),
-        y: H - 5,
-        'text-anchor': i === 0 ? 'start' : i === xTicks ? 'end' : 'middle',
-        'font-size': 10,
-      }, fmtTime(new Date(ts).toISOString(), false));
-    }
-
-    function drawSeries(key, color, width) {
-      let d = '';
-      let open = false;
+      // Rainfall highlight bands
       for (let i = 0; i < samples.length; i++) {
-        const v = toNum(samples[i][key]);
-        if (v == null) {
-          open = false;
-          continue;
+        if ((toNum(samples[i].rainfall) || 0) > 0) {
+          const x1 = xOf(times[i]);
+          const nextTs = i + 1 < times.length ? times[i + 1] : tMax;
+          const x2 = Math.max(x1 + 2, xOf(nextTs));
+          svgEl(chart, 'rect', {
+            x: x1.toFixed(1),
+            y: padT,
+            width: (x2 - x1).toFixed(1),
+            height: plotH,
+            fill: 'rgba(56, 189, 248, 0.16)',
+          });
         }
-        const cmd = open ? 'L' : 'M';
-        d += `${cmd}${xOf(times[i]).toFixed(1)} ${yOf(v).toFixed(1)} `;
-        open = true;
       }
-      if (d) {
-        svgEl(chart, 'path', {
-          d: d.trim(),
-          fill: 'none',
-          stroke: color,
-          'stroke-width': width,
-          'stroke-linejoin': 'round',
-          'stroke-linecap': 'round',
+
+      // Horizontal grid & Y ticks
+      const yTicks = 4;
+      for (let i = 0; i <= yTicks; i++) {
+        const val = yMin + (ySpan * i) / yTicks;
+        const y = yOf(val);
+        svgEl(chart, 'line', {
+          x1: padL, x2: W - padR, y1: y.toFixed(1), y2: y.toFixed(1),
+          stroke: '#2b2b30', 'stroke-width': 1,
         });
+        svgEl(chart, 'text', {
+          x: padL - 6, y: (y + 3.5).toFixed(1),
+          'text-anchor': 'end', 'font-size': 11,
+        }, `${fmtNum(val, 0)}°`);
       }
-    }
 
-    drawSeries('airTemp', COLOR_SKY, 1.8);
-    drawSeries('trackTemp', COLOR_RED, 2.1);
+      // X-axis time labels
+      const xTicks = 4;
+      for (let i = 0; i <= xTicks; i++) {
+        const ts = tMin + ((tMax - tMin) * i) / xTicks;
+        const x = xOf(ts);
+        svgEl(chart, 'text', {
+          x: x.toFixed(1),
+          y: H - 5,
+          'text-anchor': i === 0 ? 'start' : i === xTicks ? 'end' : 'middle',
+          'font-size': 11,
+        }, fmtTime(new Date(ts).toISOString(), false));
+      }
 
-    panel.appendChild(wrap);
+      function drawSeries(key, color, width) {
+        let d = '';
+        let open = false;
+        for (let i = 0; i < samples.length; i++) {
+          const v = toNum(samples[i][key]);
+          if (v == null) {
+            open = false;
+            continue;
+          }
+          const cmd = open ? 'L' : 'M';
+          d += `${cmd}${xOf(times[i]).toFixed(1)} ${yOf(v).toFixed(1)} `;
+          open = true;
+        }
+        if (d) {
+          svgEl(chart, 'path', {
+            d: d.trim(),
+            fill: 'none',
+            stroke: color,
+            'stroke-width': width,
+            'stroke-linejoin': 'round',
+            'stroke-linecap': 'round',
+          });
+        }
+      }
+
+      drawSeries('airTemp', COLOR_SKY, 1.8);
+      drawSeries('trackTemp', COLOR_RED, 2.1);
+    });
 
     // Footer telemetry stats
     const humVals = samples.map((s) => toNum(s.humidity)).filter(isNum);
@@ -731,148 +746,145 @@
       highlightSet.add(teammateNum);
     }
 
-    const W = 880;
-    const H = 240;
-    const padL = 34;
-    const padR = 64;
-    const padT = 14;
-    const padB = 24;
-    const plotW = W - padL - padR;
-    const plotH = H - padT - padB;
+    const wrap = responsiveChart(panel, (wrap, W, H) => {
+      const padL = 34;
+      const padR = 64;
+      const padT = 14;
+      const padB = 24;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
 
-    const xOf = (ts) => padL + ((ts - tMin) / (tMax - tMin)) * plotW;
-    const yOf = (pos) => padT + ((pos - 1) / Math.max(1, maxPos - 1)) * plotH;
+      const xOf = (ts) => padL + ((ts - tMin) / (tMax - tMin)) * plotW;
+      const yOf = (pos) => padT + ((pos - 1) / Math.max(1, maxPos - 1)) * plotH;
 
-    const wrap = el('div', 'rc-chart-wrap');
-    const chart = svgEl(wrap, 'svg', {
-      class: 'rc-chart',
-      viewBox: `0 0 ${W} ${H}`,
-      role: 'img',
-      'aria-label': 'Evolução de posições ao longo da corrida',
-    });
-
-    // Horizontal gridlines for key positions (P1, P5, P10, P15, P20/max)
-    const posTicks = [1, 5, 10, 15, maxPos].filter((v, i, a) => v <= maxPos && a.indexOf(v) === i);
-    for (const p of posTicks) {
-      const y = yOf(p);
-      svgEl(chart, 'line', {
-        x1: padL, x2: W - padR, y1: y.toFixed(1), y2: y.toFixed(1),
-        stroke: p === 10 ? '#3f3f46' : '#26262a',
-        'stroke-width': 1,
-        'stroke-dasharray': p === 10 ? '3 3' : null,
+      wrap.replaceChildren();
+      const chart = svgEl(wrap, 'svg', {
+        class: 'rc-chart',
+        viewBox: `0 0 ${W} ${H}`,
+        role: 'img',
+        'aria-label': 'Evolução de posições ao longo da corrida',
       });
-      svgEl(chart, 'text', {
-        x: padL - 6, y: (y + 3.5).toFixed(1),
-        'text-anchor': 'end', 'font-size': 10,
-      }, `P${p}`);
-    }
 
-    // X-axis time ticks
-    const xTicks = 5;
-    for (let i = 0; i <= xTicks; i++) {
-      const ts = tMin + ((tMax - tMin) * i) / xTicks;
-      const x = xOf(ts);
-      svgEl(chart, 'text', {
-        x: x.toFixed(1),
-        y: H - 5,
-        'text-anchor': i === 0 ? 'start' : i === xTicks ? 'end' : 'middle',
-        'font-size': 10,
-      }, fmtTime(new Date(ts).toISOString(), false));
-    }
-
-    function buildStepPath(list) {
-      if (!list || list.length === 0) return '';
-      let d = `M${xOf(list[0].ts).toFixed(1)} ${yOf(list[0].pos).toFixed(1)}`;
-      for (let i = 1; i < list.length; i++) {
-        const x = xOf(list[i].ts).toFixed(1);
-        const y = yOf(list[i].pos).toFixed(1);
-        d += ` L${x} ${y}`;
+      // Horizontal gridlines for key positions (P1, P5, P10, P15, P20/max)
+      const posTicks = [1, 5, 10, 15, maxPos].filter((v, i, a) => v <= maxPos && a.indexOf(v) === i);
+      for (const p of posTicks) {
+        const y = yOf(p);
+        svgEl(chart, 'line', {
+          x1: padL, x2: W - padR, y1: y.toFixed(1), y2: y.toFixed(1),
+          stroke: p === 10 ? '#3f3f46' : '#26262a',
+          'stroke-width': 1,
+          'stroke-dasharray': p === 10 ? '3 3' : null,
+        });
+        svgEl(chart, 'text', {
+          x: padL - 6, y: (y + 3.5).toFixed(1),
+          'text-anchor': 'end', 'font-size': 11,
+        }, `P${p}`);
       }
-      return d;
-    }
 
-    // 1) Background drivers (very subtle context lines)
-    for (const [dNum, list] of seriesByDriver.entries()) {
-      if (dNum === selNum || highlightSet.has(dNum)) continue;
-      svgEl(chart, 'path', {
-        d: buildStepPath(list),
-        fill: 'none',
-        stroke: '#52525b',
-        'stroke-opacity': 0.22,
-        'stroke-width': 1,
-      });
-    }
+      // X-axis time ticks
+      const xTicks = 5;
+      for (let i = 0; i <= xTicks; i++) {
+        const ts = tMin + ((tMax - tMin) * i) / xTicks;
+        const x = xOf(ts);
+        svgEl(chart, 'text', {
+          x: x.toFixed(1),
+          y: H - 5,
+          'text-anchor': i === 0 ? 'start' : i === xTicks ? 'end' : 'middle',
+          'font-size': 11,
+        }, fmtTime(new Date(ts).toISOString(), false));
+      }
 
-    // 2) Top-3 & teammate subtle lines + right-edge labels
-    const usedLabelYs = [];
-    function safeLabelY(rawY) {
-      let y = rawY;
-      for (const prev of usedLabelYs) {
-        if (Math.abs(y - prev) < 11) {
-          y = prev + 11;
+      function buildStepPath(list) {
+        if (!list || list.length === 0) return '';
+        let d = `M${xOf(list[0].ts).toFixed(1)} ${yOf(list[0].pos).toFixed(1)}`;
+        for (let i = 1; i < list.length; i++) {
+          const x = xOf(list[i].ts).toFixed(1);
+          const y = yOf(list[i].pos).toFixed(1);
+          d += ` L${x} ${y}`;
         }
+        return d;
       }
-      y = Math.max(padT + 4, Math.min(padT + plotH, y));
-      usedLabelYs.push(y);
-      return y;
-    }
 
-    for (const dNum of highlightSet) {
-      const list = seriesByDriver.get(dNum);
-      if (!list || list.length === 0) continue;
-      const info = getDriverInfo(driverIndex, dNum);
-      const isTeammate = dNum === teammateNum;
-      svgEl(chart, 'path', {
-        d: buildStepPath(list),
-        fill: 'none',
-        stroke: info.teamColour,
-        'stroke-opacity': isTeammate ? 0.65 : 0.48,
-        'stroke-width': isTeammate ? 1.5 : 1.25,
-        'stroke-dasharray': isTeammate ? '4 3' : null,
-      });
-      const last = list[list.length - 1];
-      const ly = safeLabelY(yOf(last.pos));
-      svgEl(chart, 'text', {
-        x: W - padR + 6,
-        y: (ly + 3.5).toFixed(1),
-        'font-size': 9.5,
-        fill: info.teamColour,
-        'fill-opacity': 0.85,
-      }, `P${last.pos} ${info.acronym}`);
-    }
+      // 1) Background drivers (very subtle context lines)
+      for (const [dNum, list] of seriesByDriver.entries()) {
+        if (dNum === selNum || highlightSet.has(dNum)) continue;
+        svgEl(chart, 'path', {
+          d: buildStepPath(list),
+          fill: 'none',
+          stroke: '#52525b',
+          'stroke-opacity': 0.22,
+          'stroke-width': 1,
+        });
+      }
 
-    // 3) Selected driver prominent line in #ff5045
-    const selList = selNum != null ? seriesByDriver.get(selNum) : null;
-    if (selList && selList.length > 0) {
-      svgEl(chart, 'path', {
-        d: buildStepPath(selList),
-        fill: 'none',
-        stroke: COLOR_RED,
-        'stroke-width': 2.5,
-        'stroke-linejoin': 'round',
-        'stroke-linecap': 'round',
+      // 2) Top-3 & teammate subtle lines + right-edge labels
+      const labels = [...new Set([...highlightSet, selNum])]
+        .filter(id => seriesByDriver.has(id))
+        .map(id => ({id, y: yOf(seriesByDriver.get(id).at(-1).pos)}))
+        .sort((a, b) => a.y - b.y);
+      const labelY = new Map();
+      let previous = padT - 15;
+      labels.forEach(({id, y}, i) => {
+        const bottom = H - padB - 15 * (labels.length - 1 - i);
+        previous = Math.min(bottom, Math.max(previous + 15, y));
+        labelY.set(id, previous);
       });
-      const first = selList[0];
-      const last = selList[selList.length - 1];
-      svgEl(chart, 'circle', {
-        cx: xOf(first.ts).toFixed(1), cy: yOf(first.pos).toFixed(1), r: 3,
-        fill: COLOR_RED, stroke: '#101012', 'stroke-width': 1,
-      });
-      svgEl(chart, 'circle', {
-        cx: xOf(last.ts).toFixed(1), cy: yOf(last.pos).toFixed(1), r: 3.6,
-        fill: COLOR_RED, stroke: '#ffffff', 'stroke-width': 1.2,
-      });
-      const ly = safeLabelY(yOf(last.pos));
-      svgEl(chart, 'text', {
-        x: W - padR + 6,
-        y: (ly + 3.5).toFixed(1),
-        'font-size': 10.5,
-        'font-weight': 700,
-        fill: COLOR_RED,
-      }, `P${last.pos} ${selInfo.acronym}`);
-    }
 
-    panel.appendChild(wrap);
+      for (const dNum of highlightSet) {
+        const list = seriesByDriver.get(dNum);
+        if (!list || list.length === 0) continue;
+        const info = getDriverInfo(driverIndex, dNum);
+        const isTeammate = dNum === teammateNum;
+        svgEl(chart, 'path', {
+          d: buildStepPath(list),
+          fill: 'none',
+          stroke: info.teamColour,
+          'stroke-opacity': isTeammate ? 0.65 : 0.48,
+          'stroke-width': isTeammate ? 1.5 : 1.25,
+          'stroke-dasharray': isTeammate ? '4 3' : null,
+        });
+        const last = list[list.length - 1];
+        const ly = labelY.get(dNum);
+        svgEl(chart, 'text', {
+          x: W - padR + 6,
+          y: (ly + 3.5).toFixed(1),
+          'font-size': 11,
+          fill: info.teamColour,
+          'fill-opacity': 0.85,
+        }, `P${last.pos} ${info.acronym}`);
+      }
+
+      // 3) Selected driver prominent line in #ff5045
+      const selList = selNum != null ? seriesByDriver.get(selNum) : null;
+      if (selList && selList.length > 0) {
+        svgEl(chart, 'path', {
+          d: buildStepPath(selList),
+          fill: 'none',
+          stroke: COLOR_RED,
+          'stroke-width': 2.5,
+          'stroke-linejoin': 'round',
+          'stroke-linecap': 'round',
+        });
+        const first = selList[0];
+        const last = selList[selList.length - 1];
+        svgEl(chart, 'circle', {
+          cx: xOf(first.ts).toFixed(1), cy: yOf(first.pos).toFixed(1), r: 3,
+          fill: COLOR_RED, stroke: '#101012', 'stroke-width': 1,
+        });
+        svgEl(chart, 'circle', {
+          cx: xOf(last.ts).toFixed(1), cy: yOf(last.pos).toFixed(1), r: 3.6,
+          fill: COLOR_RED, stroke: '#ffffff', 'stroke-width': 1.2,
+        });
+        const ly = labelY.get(selNum);
+        svgEl(chart, 'text', {
+          x: W - padR + 6,
+          y: (ly + 3.5).toFixed(1),
+          'font-size': 10.5,
+          'font-weight': 700,
+          fill: COLOR_RED,
+        }, `P${last.pos} ${selInfo.acronym}`);
+      }
+    });
 
     // Legend footer
     const legend = el('div', 'rc-legend');
@@ -899,6 +911,20 @@
     }
     panel.appendChild(legend);
 
+    const expand = el('button', 'expand-chart');
+    expand.type = 'button';
+    expand.title = 'Expandir Evolução de Posições';
+    expand.setAttribute('aria-label', expand.title);
+    const icon = svgEl(expand, 'svg', {viewBox: '0 0 16 16', width: 14, height: 14, 'aria-hidden': 'true', focusable: 'false'});
+    svgEl(icon, 'use', {href: '#expand-arrows'});
+    expand.onclick = () => {
+      let enlarged;
+      const content = window.F1Modules.telemetry.openChart('Evolução de Posições', () => chartSizes.unobserve(enlarged));
+      enlarged = responsiveChart(content, chartRenderers.get(wrap));
+      enlarged.classList.add('expanded-positions');
+      content.append(legend.cloneNode(true));
+    };
+    head.append(expand);
     return panel;
   }
 
@@ -949,91 +975,89 @@
     const p95 = sortedVals[Math.min(sortedVals.length - 1, Math.floor(sortedVals.length * 0.95))];
     const yMax = Math.max(3, Math.min(12, Math.ceil(p95 + 0.5)));
 
-    const W = 560;
-    const H = 190;
-    const padL = 42;
-    const padR = 14;
-    const padT = 12;
-    const padB = 24;
-    const plotW = W - padL - padR;
-    const plotH = H - padT - padB;
+    responsiveChart(panel, (wrap, W, H) => {
+      const padL = 42;
+      const padR = 14;
+      const padT = 12;
+      const padB = 24;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
 
-    const xOf = (ts) => padL + ((ts - tMin) / (tMax - tMin)) * plotW;
-    const yOf = (val) => padT + plotH - (Math.min(val, yMax) / yMax) * plotH;
+      const xOf = (ts) => padL + ((ts - tMin) / (tMax - tMin)) * plotW;
+      const yOf = (val) => padT + plotH - (Math.min(val, yMax) / yMax) * plotH;
 
-    const wrap = el('div', 'rc-chart-wrap');
-    const chart = svgEl(wrap, 'svg', {
-      class: 'rc-chart',
-      viewBox: `0 0 ${W} ${H}`,
-      role: 'img',
-      'aria-label': `Intervalo de ${selInfo.acronym} para o carro à frente com zona de DRS destacada`,
-    });
-
-    // Shaded DRS zone (0 to 1.0s)
-    const yDrs = yOf(1.0);
-    const yZero = yOf(0);
-    svgEl(chart, 'rect', {
-      x: padL,
-      y: yDrs.toFixed(1),
-      width: plotW,
-      height: Math.max(0, yZero - yDrs).toFixed(1),
-      fill: 'rgba(94, 230, 160, 0.14)',
-    });
-
-    // Horizontal gridlines
-    const yTickVals = [0, 1, Math.round(yMax / 2), yMax].filter((v, i, a) => v <= yMax && a.indexOf(v) === i);
-    for (const v of yTickVals) {
-      const y = yOf(v);
-      const isDrsLine = v === 1;
-      svgEl(chart, 'line', {
-        x1: padL, x2: W - padR, y1: y.toFixed(1), y2: y.toFixed(1),
-        stroke: isDrsLine ? COLOR_GAIN : '#2b2b30',
-        'stroke-width': isDrsLine ? 1.1 : 1,
-        'stroke-dasharray': isDrsLine ? '4 3' : null,
+      wrap.replaceChildren();
+      const chart = svgEl(wrap, 'svg', {
+        class: 'rc-chart',
+        viewBox: `0 0 ${W} ${H}`,
+        role: 'img',
+        'aria-label': `Intervalo de ${selInfo.acronym} para o carro à frente com zona de DRS destacada`,
       });
+
+      // Shaded DRS zone (0 to 1.0s)
+      const yDrs = yOf(1.0);
+      const yZero = yOf(0);
+      svgEl(chart, 'rect', {
+        x: padL,
+        y: yDrs.toFixed(1),
+        width: plotW,
+        height: Math.max(0, yZero - yDrs).toFixed(1),
+        fill: 'rgba(94, 230, 160, 0.14)',
+      });
+
+      // Horizontal gridlines
+      const yTickVals = [0, 1, Math.round(yMax / 2), yMax].filter((v, i, a) => v <= yMax && a.indexOf(v) === i);
+      for (const v of yTickVals) {
+        const y = yOf(v);
+        const isDrsLine = v === 1;
+        svgEl(chart, 'line', {
+          x1: padL, x2: W - padR, y1: y.toFixed(1), y2: y.toFixed(1),
+          stroke: isDrsLine ? COLOR_GAIN : '#2b2b30',
+          'stroke-width': isDrsLine ? 1.1 : 1,
+          'stroke-dasharray': isDrsLine ? '4 3' : null,
+        });
+        svgEl(chart, 'text', {
+          x: padL - 6, y: (y + 3.5).toFixed(1),
+          'text-anchor': 'end', 'font-size': 11,
+          fill: isDrsLine ? COLOR_GAIN : COLOR_DIM,
+        }, `${fmtNum(v, 1)}s`);
+      }
+
+      // DRS label inside shaded band
       svgEl(chart, 'text', {
-        x: padL - 6, y: (y + 3.5).toFixed(1),
-        'text-anchor': 'end', 'font-size': 10,
-        fill: isDrsLine ? COLOR_GAIN : COLOR_DIM,
-      }, `${fmtNum(v, 1)}s`);
-    }
+        x: W - padR - 4,
+        y: (yDrs + 11).toFixed(1),
+        'text-anchor': 'end',
+        'font-size': 11,
+        fill: COLOR_GAIN,
+      }, 'ZONA DRS < 1,0 s');
 
-    // DRS label inside shaded band
-    svgEl(chart, 'text', {
-      x: W - padR - 4,
-      y: (yDrs + 11).toFixed(1),
-      'text-anchor': 'end',
-      'font-size': 9.5,
-      fill: COLOR_GAIN,
-    }, 'ZONA DRS < 1,0 s');
+      // X-axis time ticks
+      const xTicks = 4;
+      for (let i = 0; i <= xTicks; i++) {
+        const ts = tMin + ((tMax - tMin) * i) / xTicks;
+        svgEl(chart, 'text', {
+          x: xOf(ts).toFixed(1),
+          y: H - 5,
+          'text-anchor': i === 0 ? 'start' : i === xTicks ? 'end' : 'middle',
+          'font-size': 11,
+        }, fmtTime(new Date(ts).toISOString(), false));
+      }
 
-    // X-axis time ticks
-    const xTicks = 4;
-    for (let i = 0; i <= xTicks; i++) {
-      const ts = tMin + ((tMax - tMin) * i) / xTicks;
-      svgEl(chart, 'text', {
-        x: xOf(ts).toFixed(1),
-        y: H - 5,
-        'text-anchor': i === 0 ? 'start' : i === xTicks ? 'end' : 'middle',
-        'font-size': 10,
-      }, fmtTime(new Date(ts).toISOString(), false));
-    }
-
-    // Interval polyline
-    let d = '';
-    for (let i = 0; i < plotPoints.length; i++) {
-      const p = plotPoints[i];
-      d += `${i === 0 ? 'M' : 'L'}${xOf(p.ts).toFixed(1)} ${yOf(p.v).toFixed(1)} `;
-    }
-    svgEl(chart, 'path', {
-      d: d.trim(),
-      fill: 'none',
-      stroke: COLOR_RED,
-      'stroke-width': 2,
-      'stroke-linejoin': 'round',
+      // Interval polyline
+      let d = '';
+      for (let i = 0; i < plotPoints.length; i++) {
+        const p = plotPoints[i];
+        d += `${i === 0 ? 'M' : 'L'}${xOf(p.ts).toFixed(1)} ${yOf(p.v).toFixed(1)} `;
+      }
+      svgEl(chart, 'path', {
+        d: d.trim(),
+        fill: 'none',
+        stroke: COLOR_RED,
+        'stroke-width': 2,
+        'stroke-linejoin': 'round',
+      });
     });
-
-    panel.appendChild(wrap);
 
     const foot = el('div', 'rc-chart-foot');
     foot.appendChild(el('span', null, `Piloto: ${selInfo.acronym}`));
@@ -1150,6 +1174,7 @@
 
   function renderRaceTab(containerEl, state) {
     if (!containerEl) return;
+    containerEl.querySelectorAll('.rc-chart-wrap').forEach(wrap => chartSizes.unobserve(wrap));
     containerEl.replaceChildren();
 
     const safeState = state || {};
@@ -1167,6 +1192,17 @@
     grid.appendChild(renderIntervalsPanel(rc.intervals, selectedDriver, driverIndex));
     grid.appendChild(renderOvertakesPanel(rc.overtakes, selectedDriver, driverIndex, containerEl.dataset));
 
+    const enlarged = document.querySelector('dialog[open] .expanded-positions');
+    if (enlarged) {
+      const draw = chartRenderers.get(grid.querySelector('.rc-positions-panel .rc-chart-wrap'));
+      if (draw) {
+        chartRenderers.set(enlarged, draw);
+        draw(enlarged, enlarged.clientWidth, enlarged.clientHeight);
+      } else {
+        chartRenderers.delete(enlarged);
+        enlarged.textContent = 'Sem posições neste instante.';
+      }
+    }
     containerEl.appendChild(grid);
   }
 

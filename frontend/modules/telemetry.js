@@ -596,8 +596,173 @@
      Export on window.F1Modules.telemetry
      ------------------------------------------------------------------------ */
 
+  let releaseChart;
+  function openChart(title, onClose) {
+    releaseChart?.();
+    releaseChart = onClose;
+    const dialog = document.getElementById('chart-dialog');
+    const content = document.getElementById('expanded-content');
+    document.getElementById('expanded-title').textContent = title;
+    document.getElementById('close-chart').onclick = () => dialog.close();
+    dialog.onclick = event => {
+      if (event.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+    };
+    content.replaceChildren();
+    dialog.onclose = () => {
+      if (dialog.open) return;
+      releaseChart?.();
+      releaseChart = null;
+      content.replaceChildren();
+    };
+    dialog.showModal();
+    return content;
+  }
+
+  function expand(initialMode, data) {
+    let observer;
+    const content = openChart('Comparação de voltas', () => observer?.disconnect());
+    const legend = el('div', 'expanded-legend');
+    const pilot = el('span', '', 'Piloto A · ' + data.pilot);
+    const reference = el('span', '', 'Referência B · ' + data.reference);
+    pilot.style.color = data.colorA;
+    reference.style.color = data.colorB;
+    legend.append(pilot, reference);
+    const controls = el('div', 'expanded-modes');
+    controls.setAttribute('role', 'group');
+    controls.setAttribute('aria-label', 'Gráficos da comparação');
+    const plots = el('div', 'expanded-plots');
+    const location = el('output', 'compare-distance');
+    controls.append(location);
+    content.append(legend, controls, plots);
+
+    const deltaValues = data.trace.map(sample => Math.abs(data.delta(sample[1]) ?? 0));
+    const limit = Math.max(0.5, Math.ceil(deltaValues.reduce((a,b) => Math.max(a,b), 0) * 2) / 2);
+    const metrics = {
+      speed: {name:'Velocidade', unit:'km/h', index:2, min:0, max:360},
+      delta: {name:'Delta', unit:'s', index:0, min:-limit, max:limit},
+      rpm: {name:'RPM', unit:'rpm', index:6, min:0, max:13500}
+    };
+    let fraction = Math.min(1, Math.max(0, data.fraction));
+    let guides = [];
+    let mode;
+    const format = (v, digits) => v == null ? '—' : v.toLocaleString('pt-BR', {maximumFractionDigits:digits});
+    const distance = f => data.length > 0 ? format(f * data.length, 0) + ' m' : format(100 * f, 1) + '%';
+
+    function move(f) {
+      fraction = Math.min(1, Math.max(0, f));
+      location.textContent = distance(fraction);
+      for (const update of guides) update(fraction);
+    }
+
+    function drawPlot(metric, isDelta) {
+      const section = el('section', 'expanded-plot');
+      const head = el('div', 'expanded-plot-head');
+      const output = el('output');
+      head.append(el('h3', '', metric.name + ' · ' + metric.unit), output);
+      section.append(head);
+      plots.append(section);
+      const chart = svgElNode(section, 'svg', {class:'comparison-svg', role:'img', 'aria-label':metric.name + ' por distância'});
+      const w = chart.clientWidth, h = chart.clientHeight;
+      if (w < 65 || h < 55) return;
+      const left = 54, right = w - 16, top = 29, bottom = h - 23;
+      const x = f => left + f * (right - left);
+      const y = v => bottom - (v - metric.min) / (metric.max - metric.min) * (bottom - top);
+      chart.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+      const line = (x1,y1,x2,y2,stroke) => svgElNode(chart,'line',{x1,y1,x2,y2,stroke});
+      const label = (px,py,value,anchor) => svgElNode(chart,'text',{x:px,y:py,'text-anchor':anchor},value);
+      let lastLabel = -Infinity;
+      for (const [corner, f] of data.corners) {
+        const px = x(f);
+        line(px,top,px,bottom,'#2c2d32');
+        const crowded = px - lastLabel < 24;
+        label(px,crowded ? 24 : 12,'C'+corner,'middle');
+        if (!crowded) lastLabel = px;
+      }
+      for (const value of [metric.min,(metric.min+metric.max)/2,metric.max]) {
+        line(left,y(value),right,y(value),'#3b3c42');
+        label(left-6,y(value)+4,format(value,1),'end');
+      }
+      for (const f of [0,0.25,0.5,0.75,1]) {
+        label(x(f),h-5,distance(f),f===1?'end':f===0?'start':'middle');
+      }
+      function path(samples, color, get) {
+        let previous = -1, d = '';
+        for (const sample of samples) {
+          const f = sample[1], v = get(sample);
+          if (!Number.isFinite(v)) { previous = -1; continue; }
+          d += (previous < 0 || f-previous > .036 ? 'M' : 'L') + x(f).toFixed(2) + ' ' + y(v).toFixed(2);
+          previous = f;
+        }
+        svgElNode(chart,'path',{d,stroke:color,fill:'none','stroke-width':1.8});
+      }
+      if (isDelta) {
+        path(data.base, data.colorB, () => 0);
+        path(data.trace, data.colorA, sample => data.delta(sample[1]));
+      } else {
+        path(data.base,data.colorB,sample=>sample[metric.index]);
+        path(data.trace,data.colorA,sample=>sample[metric.index]);
+      }
+      const guide = line(x(fraction),top,x(fraction),bottom,'#ebedf2');
+      guide.setAttribute('stroke-dasharray','3 3');
+      const marks = [data.colorA,data.colorB].map(fill => svgElNode(chart,'circle',{r:3,fill}));
+      guides.push(f => {
+        const a = data.atDistance(data.trace,f,metric.index), b = data.atDistance(data.base,f,metric.index);
+        const difference = a == null || b == null ? null : a - b;
+        const digits = isDelta ? 3 : 0;
+        output.textContent = 'A ' + format(a,digits) + '   B ' + format(b,digits) + '   Δ ' +
+          (difference > 0 ? '+' : '') + format(difference,digits) + ' ' + metric.unit;
+        guide.setAttribute('x1',x(f)); guide.setAttribute('x2',x(f));
+        const values = isDelta ? [difference,b == null ? null : 0] : [a,b];
+        marks.forEach((dot,i) => {
+          dot.style.display = values[i] == null ? 'none' : '';
+          dot.setAttribute('cx',x(f)); dot.setAttribute('cy',y(values[i] ?? 0));
+        });
+      });
+      function point(event) {
+        move((event.clientX - chart.getBoundingClientRect().left - left) / (right-left));
+        if (chart.hasPointerCapture(event.pointerId)) data.seek(fraction);
+      }
+      chart.onpointermove = point;
+      chart.onpointerdown = event => {
+        if (event.button !== 0) return;
+        chart.setPointerCapture(event.pointerId);
+        point(event);
+      };
+    }
+
+    function draw() {
+      if (!plots.isConnected) return;
+      plots.replaceChildren();
+      guides = [];
+      for (const [key, metric] of Object.entries(metrics)) {
+        if (mode === 'all' || mode === key) drawPlot(metric, key === 'delta');
+      }
+      move(fraction);
+    }
+    function choose(key) {
+      mode = key;
+      plots.style.setProperty('--plots', key === 'all' ? 3 : 1);
+      for (const button of controls.querySelectorAll('button')) button.setAttribute('aria-pressed',String(button.dataset.mode === key));
+      draw();
+    }
+    for (const [key, name] of Object.entries({speed:'Velocidade', delta:'Delta', rpm:'RPM', all:'Todos'})) {
+      const button = el('button','',name);
+      button.type = 'button';
+      button.dataset.mode = key;
+      button.onclick = () => choose(key);
+      controls.insertBefore(button,location);
+    }
+    choose(initialMode);
+    observer = new ResizeObserver(draw);
+    observer.observe(plots);
+  }
+
   global.F1Modules = global.F1Modules || {};
   global.F1Modules.telemetry = {
+    openChart, expand,
     renderRPMChart,
     renderLapInsightStrip,
     renderMiniSectors,

@@ -96,7 +96,7 @@ td button{font:inherit;border:0;padding:3px 6px;background:transparent;text-deco
 .transport input{flex:1;min-width:60px;accent-color:var(--red)}
 #play{background:var(--red);border-color:var(--red);color:#111;font-weight:700;min-width:110px}
 .transport output{font:13px var(--mono);white-space:nowrap}
-@media(min-width:1700px){:root{font-size:15px}table,small{font-size:13px}th,td{padding:7px 4px}}
+@media(min-width:1700px){table,small{font-size:13px}th,td{padding:7px 4px}}
 @media(max-width:1050px){main{height:auto;min-height:100dvh}.workspace{overflow:visible}.grid{grid-template-columns:1fr 1.15fr}.right{grid-column:1/-1;grid-template:240px / 1fr 1fr}.map svg{min-height:220px}.chart{min-height:110px}.transport{position:sticky;bottom:0;z-index:2}}
 @media(max-width:640px){.grid{display:flex;flex-direction:column}.filters{align-items:flex-start}.filters{width:100%;flex-wrap:wrap;gap:8px}.right{grid-template:240px 240px / 1fr}.transport{flex-wrap:wrap;gap:7px}.transport input{order:4;flex-basis:100%}.map svg{height:240px;flex:auto}.chart{height:140px;flex:auto}.mapfoot{flex-wrap:wrap}.panel{padding:12px}.transport output{margin-left:auto}.tabs{width:100%;overflow-x:auto}.cockpit{grid-template-columns:1fr 1fr}}
 #notice{position:fixed;inset:120px 0 54px;display:grid;place-items:center;background:var(--bg);z-index:3;text-align:center;padding:24px}
@@ -154,13 +154,32 @@ td button{font:inherit;border:0;padding:3px 6px;background:transparent;text-deco
 @media(max-height:760px),(max-width:1100px){.middle{overflow:auto}}
 @media(max-width:1200px){header,.head-left,.head-right{gap:8px}.tab-btn{padding-inline:7px}.context-bar{flex-wrap:wrap}}
 @media(max-width:640px){.head-left,.head-right{width:100%}.head-right{flex-wrap:wrap}.head-right .filter{flex:1}.head-right .picker{min-width:0}.context-bar .filters{width:auto}.context-bar .weather-strip{margin-left:0}.context-bar .live-bar{flex-basis:100%}.tabs{width:auto;max-width:100%}.tab-btn{font-size:11px}.middle{overflow:visible}}
+
+:root{--control-h:27px;--control-radius:4px;--control-border:#444449;--panel-pad:10px 14px;--panel-gap:6px;--panel-seam:1px;--bar-pad:5px clamp(12px,1.5vw,22px)}
+main>header,.context-bar{padding:var(--bar-pad)}
+.head-right,.head-right .filter,.context-bar .filter{display:flex;align-items:center;gap:6px}
+.head-right{gap:12px}
+.head-right .picker,.context-bar .picker,.live-bar select,.live-bar button,.mode-switch{
+ height:var(--control-h);min-height:var(--control-h);border-radius:var(--control-radius);border-color:var(--control-border)
+}
+.head-right .picker,.context-bar .picker,.live-bar select,.live-bar button,.mode-btn{padding:2px 9px;font-size:11.5px}
+.mode-switch{align-items:stretch}.mode-btn{line-height:1}
+.panel{padding:var(--panel-pad);gap:var(--panel-gap)}
+.grid,.col{gap:var(--panel-seam)}
+.row:has(.expand-chart){align-items:center}
+.expand-chart{margin-left:auto;display:inline-grid;place-items:center;flex:none;width:25px;height:25px;padding:0;border:1px solid var(--control-border);border-radius:var(--control-radius);color:var(--dim);background:transparent}
+.expand-chart:hover,.expand-chart:focus-visible{color:var(--ink);background:#2c2c30;border-color:#77777f}
 </style>
-<link rel="stylesheet" href="/styles/telemetry.css">
-<link rel="stylesheet" href="/styles/strategy.css">
-<link rel="stylesheet" href="/styles/race.css">
-<link rel="stylesheet" href="/styles/live-cabine.css">
-<link rel="stylesheet" href="/styles/live-strategy.css">
-</head><body><main>
+<link rel="stylesheet" href="/styles/telemetry.css?v=dceec681fd">
+<link rel="stylesheet" href="/styles/strategy.css?v=9f227a3f3c">
+<link rel="stylesheet" href="/styles/race.css?v=2ddf573d35">
+<link rel="stylesheet" href="/styles/live-cabine.css?v=7fcd18c0d5">
+<link rel="stylesheet" href="/styles/live-strategy.css?v=dee9c4b2ea">
+</head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="expand-arrows" viewBox="0 0 16 16"><path d="M9.5 2.5h4v4m0-4-5 5m-2 6h-4v-4m0 4 5-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+<main>
 <header>
   <div class="head-left">
     <div class="identity"><div class="brand">F1 Analytics</div><small id="meeting-badge"></small></div>
@@ -223,15 +242,15 @@ td button{font:inherit;border:0;padding:3px 6px;background:transparent;text-deco
       </div>
       <div class="col middle">
         <section class="panel">
-          <div class="row"><h2>Velocidade por distância</h2><small class="chartkey" id="speedKey"><span id="keyA">Monitorada</span><span id="keyB">Referência</span></small></div>
+          <div class="row"><h2>Velocidade por distância</h2><small class="chartkey" id="speedKey"><span id="keyA">Monitorada</span><span id="keyB">Referência</span></small><button type="button" class="expand-chart" data-chart="speed" aria-label="Expandir Velocidade por distância" title="Expandir Velocidade por distância"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><use href="#expand-arrows"></use></svg></button></div>
           <svg id="profile" class="chart" role="img" aria-label="Perfis de velocidade da volta e da referência"></svg>
         </section>
         <section class="panel">
-          <div class="row"><h2>Delta acumulado</h2><strong id="instant"></strong></div>
+          <div class="row"><h2>Delta acumulado</h2><strong id="instant"></strong><button type="button" class="expand-chart" data-chart="delta" aria-label="Expandir Delta acumulado" title="Expandir Delta acumulado"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><use href="#expand-arrows"></use></svg></button></div>
           <svg id="deltaGraph" class="chart" role="img" aria-label="Diferença de tempo à mesma distância"></svg>
         </section>
         <section class="panel">
-          <div class="row"><h2>RPM por distância</h2><small>0 – 13.500 rpm</small></div>
+          <div class="row"><h2>RPM por distância</h2><small>0 – 13.500 rpm</small><button type="button" class="expand-chart" data-chart="rpm" aria-label="Expandir RPM por distância" title="Expandir RPM por distância"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><use href="#expand-arrows"></use></svg></button></div>
           <svg id="rpmGraph" class="chart f1-rpm-svg" role="img" aria-label="Curva de rotação do motor"></svg>
         </section>
         <section class="panel sectors-box">
@@ -278,11 +297,15 @@ td button{font:inherit;border:0;padding:3px 6px;background:transparent;text-deco
 <footer class="transport" id="transport-bar"><button id="play" type="button">Reproduzir</button><select hidden id="rate" aria-label="Velocidade de reprodução"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select><input id="seek" type="range" min="0" step="0.05" aria-label="Instante da volta"><small id="state">Replay pausado</small><output id="clock"></output></footer>
 </main>
 <div id="notice" role="status"><div><p id="message">Carregando GPs…</p><button type="button" id="retry" hidden>Tentar novamente</button></div></div>
-<script src="/modules/telemetry.js"></script>
-<script src="/modules/strategy.js"></script>
-<script src="/modules/race.js"></script>
-<script src="/modules/live-cabine.js"></script>
-<script src="/modules/live-strategy.js"></script>
+<dialog id="chart-dialog" aria-labelledby="expanded-title">
+  <header class="dialog-header"><h2 id="expanded-title"></h2><button type="button" id="close-chart" aria-label="Fechar gráfico">×</button></header>
+  <div id="expanded-content"></div>
+</dialog>
+<script src="/modules/telemetry.js?v=7c0d2588c8"></script>
+<script src="/modules/strategy.js?v=f1c6cd4339"></script>
+<script src="/modules/race.js?v=eb0bdfefe2"></script>
+<script src="/modules/live-cabine.js?v=b617016588"></script>
+<script src="/modules/live-strategy.js?v=ad4965c3fe"></script>
 <script>
 const $ = id => document.getElementById(id);
 const ns = 'http://www.w3.org/2000/svg', red = '#ff514b', blue = '#38bdf8';
@@ -321,7 +344,7 @@ function advancing(samples, duration) {
   return result;
 }
 function lower(arr, value, key){let lo=0,hi=arr.length;while(lo<hi){const m=(lo+hi)>>1;if(key(arr[m])<value)lo=m+1;else hi=m}return lo}
-function atDistance(arr, f, k){const i=lower(arr,f,s=>s[1]),b=arr[i],a=arr[i-1];if(b&&Math.abs(b[1]-f)<1e-8)return b[k];if(!a||!b||b[1]-a[1]>.036)return null;return a[k]+(b[k]-a[k])*(f-a[1])/(b[1]-a[1])}
+function atDistance(arr, f, k){const i=lower(arr,f,s=>s[1]),b=arr[i],a=arr[i-1];if(b&&Math.abs(b[1]-f)<1e-8)return b[k];if(!a||!b||a[k]==null||b[k]==null||b[1]-a[1]>.036)return null;return a[k]+(b[k]-a[k])*(f-a[1])/(b[1]-a[1])}
 function delta(f){const a=atDistance(trace,f,0),b=atDistance(base,f,0);return a==null||b==null?null:a-b}
 function position(f){let i=lower(fractions,f,x=>x);if(!i)return race.track[0];let a=race.track[i-1],b=race.track[i%race.track.length],t=(f-fractions[i-1])/((fractions[i]??1)-fractions[i-1]);return a.map((v,k)=>v+(b[k]-v)*t)}
 function mapColor(v){const t=Math.max(0,Math.min(1,(v-100)/220)),colors=[[116,124,171],[255,176,127],[255,68,68]],j=t<.5?0:1;return 'rgb('+colors[j].map((a,k)=>Math.round(a+(colors[j+1][k]-a)*(t*2-j))).join(',')+')'}
@@ -377,6 +400,25 @@ function chart(id, series, min, max, unit){
     const t = atDistance(trace, f, 0);
     if (t != null) { pause(); paint(t); }
   };
+}
+
+for (const button of document.querySelectorAll('[data-chart]')) {
+  button.onclick = () => {
+    if (!trace?.length || !base?.length) return;
+    pause();
+    window.F1Modules.telemetry.expand(button.dataset.chart, {
+      trace, base, corners: race.corners, length: race.circuitLength,
+      pilot: driver.name + ' V' + lap.number, reference: refDriver.name + ' V' + ref.number,
+      colorA: red, colorB: isTwoDriverMode() ? blue : '#b0adb4',
+      atDistance, delta, fraction: atDistanceTime(cursor),
+      seek: f => { const t = atDistance(trace, f, 0); if (t != null) paint(t); }
+    });
+  };
+}
+
+function atDistanceTime(t) {
+  const i = lower(rows, t, sample => sample[0]);
+  return rows[Math.min(i, rows.length - 1)][1];
 }
 
 function drawCharts(){

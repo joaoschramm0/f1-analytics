@@ -101,7 +101,7 @@
 .live-bento .ls-card {
   border: 0;
   border-radius: 0;
-  padding: 10px 12px;
+  padding: var(--panel-pad);
 }
 
 .live-bento .ls-card-heading {
