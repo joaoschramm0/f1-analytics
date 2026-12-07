@@ -202,104 +202,19 @@
 
   function renderWeatherBar(containerEl, weather) {
     if (!containerEl) return;
-    containerEl.replaceChildren();
-
-    const samples = sortByTime(weather);
-    if (samples.length === 0) {
-      const bar = el('div', 'rc-weather-bar rc-weather-bar--empty', 'Sem dados meteorológicos');
-      containerEl.appendChild(bar);
+    const latest = sortByTime(weather).at(-1);
+    if (!latest) {
+      containerEl.textContent = 'Clima indisponível';
       return;
     }
-
-    const latest = samples[samples.length - 1];
-    const trackVals = samples.map((s) => toNum(s.trackTemp)).filter(isNum);
-    const airVals = samples.map((s) => toNum(s.airTemp)).filter(isNum);
-    const anyRain = samples.some((s) => (toNum(s.rainfall) || 0) > 0);
-    const latestRain = (toNum(latest.rainfall) || 0) > 0;
-
-    const bar = el('div', 'rc-weather-bar');
-    bar.setAttribute('role', 'region');
-    bar.setAttribute('aria-label', 'Telemetria meteorológica da pista');
-
-    function addItem(label, valueNode, titleText) {
-      const item = el('div', 'rc-weather-item');
-      if (titleText) item.title = titleText;
-      item.appendChild(el('span', 'rc-weather-label', label));
-      item.appendChild(valueNode);
-      bar.appendChild(item);
-    }
-
-    // Track temp
-    const trackSpan = el('span', 'rc-weather-value rc-weather-value--track', `${fmtNum(latest.trackTemp, 1)} °C`);
-    let trackTitle = 'Temperatura da pista';
-    if (trackVals.length > 1) {
-      const minT = Math.min(...trackVals);
-      const maxT = Math.max(...trackVals);
-      trackTitle = `Pista: mín ${fmtNum(minT, 1)} °C · máx ${fmtNum(maxT, 1)} °C`;
-      if (maxT - minT >= 0.5) {
-        trackSpan.appendChild(document.createTextNode(' '));
-        trackSpan.appendChild(el('span', 'rc-weather-range', `(${fmtNum(minT, 0)}–${fmtNum(maxT, 0)})`));
-      }
-    }
-    addItem('Pista', trackSpan, trackTitle);
-
-    // Air temp
-    const airSpan = el('span', 'rc-weather-value rc-weather-value--air', `${fmtNum(latest.airTemp, 1)} °C`);
-    let airTitle = 'Temperatura do ar';
-    if (airVals.length > 1) {
-      const minA = Math.min(...airVals);
-      const maxA = Math.max(...airVals);
-      airTitle = `Ar: mín ${fmtNum(minA, 1)} °C · máx ${fmtNum(maxA, 1)} °C`;
-    }
-    addItem('Ar', airSpan, airTitle);
-
-    // Rain status
-    const rainPill = el(
-      'span',
-      `rc-rain-pill ${latestRain ? 'rc-rain-pill--wet' : 'rc-rain-pill--dry'}`,
-      latestRain ? 'Chuva' : anyRain ? 'Seco · Chuva prévia' : 'Seco'
-    );
-    addItem('Chuva', rainPill, anyRain ? 'Chuva registrada durante a sessão' : 'Pista seca durante a sessão');
-
-    // Humidity
-    addItem('Umidade', el('span', 'rc-weather-value', `${fmtNum(latest.humidity, 0)}%`), 'Umidade relativa do ar');
-
-    // Pressure
-    addItem('Pressão', el('span', 'rc-weather-value', `${fmtNum(latest.pressure, 1)} mbar`), 'Pressão atmosférica');
-
-    // Wind + rotated SVG arrow
-    const windWrap = el('span', 'rc-weather-value');
-    windWrap.style.display = 'inline-flex';
-    windWrap.style.alignItems = 'center';
-    windWrap.style.gap = '4px';
-
-    const windDeg = toNum(latest.windDirection);
-    const arrow = svgEl(null, 'svg', {
-      class: 'rc-wind-arrow',
-      viewBox: '0 0 16 16',
-      'aria-hidden': 'true',
-    });
-    const g = svgEl(arrow, 'g', {
-      transform: `rotate(${windDeg != null ? windDeg : 0} 8 8)`,
-    });
-    svgEl(g, 'line', {
-      x1: 8, y1: 13, x2: 8, y2: 3.5,
-      stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round',
-    });
-    svgEl(g, 'polygon', {
-      points: '8,2 5.2,6.2 10.8,6.2',
-      fill: 'currentColor',
-    });
-    windWrap.appendChild(arrow);
-    windWrap.appendChild(document.createTextNode(`${fmtNum(latest.windSpeed, 1)} m/s`));
-
-    const card = cardinalDirection(windDeg);
-    const windTitle = windDeg != null
-      ? `Vento: ${fmtNum(latest.windSpeed, 1)} m/s · Direção ${Math.round(windDeg)}° (${card})`
-      : 'Velocidade do vento';
-    addItem('Vento', windWrap, windTitle);
-
-    containerEl.appendChild(bar);
+    const temperature = n => toNum(n) == null ? '—' : toNum(n).toLocaleString('pt-BR') + '°C';
+    const rain = toNum(latest.rainfall);
+    containerEl.textContent = [
+      'Pista ' + temperature(latest.trackTemp),
+      'Ar ' + temperature(latest.airTemp),
+      rain == null ? 'Chuva —' : rain > 0 ? 'Chuva' : 'Seco',
+      fmtNum(latest.windSpeed, 1) + ' m/s'
+    ].join(' · ');
   }
 
   /* ── 2. renderWindOverlay(svgEl, weather) ───────────────────────────────── */
@@ -601,7 +516,7 @@
     return false;
   }
 
-  function renderRaceControlPanel(raceControl, selectedDriver, driverIndex) {
+  function renderRaceControlPanel(raceControl, selectedDriver, driverIndex, preferences) {
     const panel = el('section', 'rc-panel rc-rc-panel');
     const head = el('div', 'rc-panel-head');
     head.appendChild(el('h2', 'rc-panel-title', 'Direção de Prova'));
@@ -617,7 +532,7 @@
     }
 
     const selInfo = getDriverInfo(driverIndex, selectedDriver);
-    let activeFilter = 'all';
+    let activeFilter = preferences.controlFilter || 'all';
 
     const pillsWrap = el('div', 'rc-pills');
     pillsWrap.setAttribute('role', 'group');
@@ -674,7 +589,7 @@
       btn.type = 'button';
       btn.setAttribute('aria-pressed', f.id === activeFilter ? 'true' : 'false');
       btn.addEventListener('click', () => {
-        activeFilter = f.id;
+        preferences.controlFilter = activeFilter = f.id;
         for (const [id, b] of pillButtons) {
           b.setAttribute('aria-pressed', id === activeFilter ? 'true' : 'false');
         }
@@ -718,7 +633,7 @@
         const delta = gPos - fPos; // positive = gained positions
         const deltaStr = delta > 0 ? `+${delta} pos` : delta < 0 ? `${delta} pos` : '0 pos';
         const tone = delta > 0 ? 'rc-gain' : delta < 0 ? 'rc-loss' : 'rc-dim';
-        kpiRow.appendChild(createKpi('Grid → Chegada', `P${gPos} → P${fPos} (${deltaStr})`, tone));
+        kpiRow.appendChild(createKpi(session?.live ? 'Grid → Atual' : 'Grid → Chegada', `P${gPos} → P${fPos} (${deltaStr})`, tone));
       }
     }
     head.appendChild(kpiRow);
@@ -1128,7 +1043,7 @@
     return panel;
   }
 
-  function renderOvertakesPanel(overtakes, selectedDriver, driverIndex) {
+  function renderOvertakesPanel(overtakes, selectedDriver, driverIndex, preferences) {
     const panel = el('section', 'rc-panel rc-overtakes-panel');
     const head = el('div', 'rc-panel-head');
     head.appendChild(el('h2', 'rc-panel-title', 'Ultrapassagens'));
@@ -1161,7 +1076,7 @@
       return panel;
     }
 
-    let mode = selNum != null && (madeCount > 0 || sufferedCount > 0) ? 'driver' : 'all';
+    let mode = preferences.overtakeFilter || (selNum != null && (madeCount > 0 || sufferedCount > 0) ? 'driver' : 'all');
 
     const pillsWrap = el('div', 'rc-pills');
     pillsWrap.setAttribute('role', 'group');
@@ -1216,7 +1131,7 @@
       btn.type = 'button';
       btn.setAttribute('aria-pressed', f.id === mode ? 'true' : 'false');
       btn.addEventListener('click', () => {
-        mode = f.id;
+        preferences.overtakeFilter = mode = f.id;
         for (const [id, b] of buttons) {
           b.setAttribute('aria-pressed', id === mode ? 'true' : 'false');
         }
@@ -1245,12 +1160,12 @@
 
     const grid = el('div', 'rc-race-grid');
     grid.appendChild(renderWeatherChartPanel(rc.weather));
-    grid.appendChild(renderRaceControlPanel(rc.raceControl, selectedDriver, driverIndex));
+    grid.appendChild(renderRaceControlPanel(rc.raceControl, selectedDriver, driverIndex, containerEl.dataset));
     grid.appendChild(
       renderPositionsPanel(rc.positions, rc.startingGrid, rc.results, selectedDriver, driverIndex, session)
     );
     grid.appendChild(renderIntervalsPanel(rc.intervals, selectedDriver, driverIndex));
-    grid.appendChild(renderOvertakesPanel(rc.overtakes, selectedDriver, driverIndex));
+    grid.appendChild(renderOvertakesPanel(rc.overtakes, selectedDriver, driverIndex, containerEl.dataset));
 
     containerEl.appendChild(grid);
   }
@@ -1656,7 +1571,7 @@
     const classPanel = el('section', 'rc-panel');
     const head = el('div', 'rc-panel-head');
     head.appendChild(el('h2', 'rc-panel-title', 'Classificação da Sessão'));
-    const metaLabel = [session.sessionName, session.sessionType].filter(Boolean).join(' · ');
+    const metaLabel = session.live ? 'Ao vivo' : [session.sessionName, session.sessionType].filter(Boolean).join(' · ');
     if (metaLabel) {
       head.appendChild(el('span', 'rc-panel-meta', metaLabel));
     }

@@ -176,9 +176,8 @@
   font-family: var(--mono);
   font-size: 10px;
   color: var(--dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  line-height: 1.35;
 }
 
 .f1-stat-val {
@@ -456,16 +455,15 @@
    Responsive Breakpoints
    -------------------------------------------------------------------------- */
 
-@media (max-width: 1120px) {
-  .f1-insight-strip {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .f1-insight-group--driving {
-    grid-column: 1 / -1;
-  }
+.f1-insight-strip {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
 }
 
+.f1-insight-group--speeds { grid-column: 1 / -1; }
+.f1-speed-grid, .f1-driving-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 68px), 1fr));
+}
+.f1-insight-head { flex-wrap: wrap; }
 @media (max-width: 680px) {
   .f1-insight-strip {
     grid-template-columns: 1fr;

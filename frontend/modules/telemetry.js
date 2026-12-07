@@ -363,7 +363,7 @@
     /* --- Group 2: Volta Ideal Teórica --- */
     const idealGroup = el('section', 'f1-insight-group f1-insight-group--ideal');
     const idealHead = el('div', 'f1-insight-head');
-    idealHead.appendChild(el('h3', 'f1-insight-title', 'Volta Ideal Teórica'));
+    idealHead.appendChild(el('h3', 'f1-insight-title', 'Volta Ideal'));
 
     if (
       isTwoDriverMode &&
@@ -465,7 +465,7 @@
 
     // Idade do pneu + composto
     const tyreCell = el('div', 'f1-stat-cell');
-    tyreCell.appendChild(el('span', 'f1-stat-label', 'Idade pneu'));
+    tyreCell.appendChild(el('span', 'f1-stat-label', 'Pneu'));
     const tyreValRow = el('div', 'f1-tyre-row');
     const compoundKey =
       typeof lapA?.compound === 'string' ? lapA.compound.toUpperCase() : '';
