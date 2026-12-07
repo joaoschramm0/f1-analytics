@@ -352,13 +352,13 @@
     modal.hidden = true;
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
-    modal.setAttribute('aria-label', 'Mapa 3D do circuito Albert Park');
+    modal.setAttribute('aria-label', 'Mapa 3D · ' + (host.circuitName || 'Circuito'));
 
     const canvas3d = node('canvas', '3d-canvas', modal);
     const ctx3d = canvas3d.getContext('2d');
     const hudTL = node('div', '3d-hud lc-3d-hud-tl', modal);
-    node('span', 'badge', hudTL, 'ALBERT PARK 3D · AO VIVO');
-    const hudClock = node('strong', '3d-clock', hudTL, '00:00 · V1/58');
+    node('span', 'badge', hudTL, (host.circuitName || 'CIRCUITO').toUpperCase() + ' 3D · AO VIVO');
+    const hudClock = node('strong', '3d-clock', hudTL, '00:00 · V1/' + total);
     const hudPlay = node('button', '3d-btn lc-3d-play', hudTL, 'Iniciar');
     hudPlay.type = 'button';
     const hudSpeed = node('select', '3d-select', hudTL);

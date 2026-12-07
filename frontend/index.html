@@ -140,6 +140,7 @@ td button{font:inherit;border:0;padding:3px 6px;background:transparent;text-deco
 .head-right .picker{min-width:9em}
 .context-bar{display:flex;align-items:center;gap:8px 16px;padding:6px clamp(12px,1.5vw,22px);background:#161618}
 .context-bar .filters{align-items:center}
+.gp-filter .picker,#meeting-badge{max-width:20ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .context-bar .filter{display:flex;align-items:center;gap:6px}
 .context-bar .live-bar{padding:0;border:0;background:transparent;justify-content:flex-start;flex:1}
 .context-bar .weather-strip{margin-left:auto;background:none;padding:0;color:var(--dim);font:12px var(--mono);font-variant-numeric:tabular-nums}
@@ -162,7 +163,7 @@ td button{font:inherit;border:0;padding:3px 6px;background:transparent;text-deco
 </head><body><main>
 <header>
   <div class="head-left">
-    <div class="identity"><div class="brand">F1 Analytics</div><small>Austrália 2026</small></div>
+    <div class="identity"><div class="brand">F1 Analytics</div><small id="meeting-badge"></small></div>
     <nav class="tabs" role="tablist" aria-label="Visões do monitor">
       <button type="button" class="tab-btn" role="tab" id="tab-btn-telemetry" aria-selected="true" aria-controls="tab-telemetry" data-tab="telemetry">Telemetria</button>
       <button type="button" class="tab-btn" role="tab" id="tab-btn-strategy" aria-selected="false" aria-controls="tab-strategy" data-tab="strategy">Estratégia</button>
@@ -180,6 +181,7 @@ td button{font:inherit;border:0;padding:3px 6px;background:transparent;text-deco
   </div>
 </header>
 <section class="context-bar" aria-label="Contexto da sessão">
+  <div class="filter gp-filter"><span id="meeting-label">GP</span><select id="meeting" hidden></select></div>
   <div class="filters" id="history-controls"><div class="filter"><span id="session-label">Sessão</span><select id="session" hidden></select></div>
     <div class="filter"><span id="lap-label">Volta</span><select id="lap" hidden></select></div>
     <div class="filter"><span id="ref-label">Volta ref.</span><select id="ref" hidden></select></div>
@@ -187,13 +189,13 @@ td button{font:inherit;border:0;padding:3px 6px;background:transparent;text-deco
 <div class="live-bar" id="live-global-bar" hidden aria-label="Controle global do Pit Wall Ao Vivo">
   <div class="live-bar-group">
     <span class="live-pill">AO VIVO</span>
-    <span class="live-clock" id="live-g-clock">00:00 · V1/58</span>
+    <span class="live-clock" id="live-g-clock">00:00</span>
     <button type="button" id="live-g-play">Iniciar</button>
     <select id="live-g-rate" aria-label="Velocidade da simulação"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="10">10×</option></select>
     <label>Ir para volta <select id="live-g-lap"></select></label>
   </div>
   <div class="live-bar-group">
-    <input type="range" id="live-g-scrub" min="0" max="5111" step="1" value="0" aria-label="Linha do tempo da corrida">
+    <input type="range" id="live-g-scrub" min="0" max="0" step="1" value="0" aria-label="Linha do tempo da corrida">
     <label>Atraso TV <input type="range" id="live-g-delay" min="0" max="60" step="1" value="0"><span id="live-g-delay-val">0s</span></label>
   </div>
 </div>
@@ -274,7 +276,7 @@ td button{font:inherit;border:0;padding:3px 6px;background:transparent;text-deco
 </div>
 <footer class="transport" id="transport-bar"><button id="play" type="button">Reproduzir</button><select hidden id="rate" aria-label="Velocidade de reprodução"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select><input id="seek" type="range" min="0" step="0.05" aria-label="Instante da volta"><small id="state">Replay pausado</small><output id="clock"></output></footer>
 </main>
-<div id="notice" role="status"><div><p id="message">Carregando o GP da Austrália…</p><button type="button" id="retry" hidden>Tentar novamente</button></div></div>
+<div id="notice" role="status"><div><p id="message">Carregando GPs…</p><button type="button" id="retry" hidden>Tentar novamente</button></div></div>
 <script src="/modules/telemetry.js"></script>
 <script src="/modules/strategy.js"></script>
 <script src="/modules/race.js"></script>
@@ -290,7 +292,8 @@ const tone = n => n == null || Math.abs(n) < .0005 ? '' : n < 0 ? 'gain' : 'loss
 function svg(parent, tag, attrs, txt){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(txt!=null)e.textContent=txt;parent.append(e);return e}
 
 const SESSION_LABELS = {'Practice 1':'TL1','Practice 2':'TL2','Practice 3':'TL3','Qualifying':'Classificação','Race':'Corrida'};
-let sessionsList = [], currentSessionKey = 11234;
+let meetings = [], activeMeeting, meetingRevision = 0, chunksBaseUrl = '';
+let sessionsList = [], currentSessionKey = null;
 let race, fractions, strategyData = null, raceContextData = null;
 let driver, refDriver, lap, ref, rows, trace, base;
 let cursor = 0, playing = false, last = 0, frame, marker, lines = [], cornerRows = [];
@@ -353,7 +356,10 @@ function chart(id, series, min, max, unit){
     svg(el,'line',{x1:left,x2:right,y1:y(v),y2:y(v),stroke:v===0?'#747478':'#353539'});
     svg(el,'text',{x:left-5,y:y(v)+4,'text-anchor':'end','font-size':10},num(v,unit==='s'?1:0));
   }
-  for(const km of [0, 2, 4, 5.278]) svg(el,'text',{x:x(km/5.278),y:h-4,'text-anchor':km===5.278?'end':'middle','font-size':10},km===5.278?'5,28 km':km);
+  for (const f of [0, 1/3, 2/3, 1]) {
+    const label = race.circuitLength > 0 ? num(f * race.circuitLength / 1000, f === 1 ? 2 : 1) + (f === 1 ? ' km' : '') : Math.round(f * 100) + '%';
+    svg(el,'text',{x:x(f),y:h-4,'text-anchor':f===1?'end':'middle','font-size':10},label);
+  }
   for(const [points, color, dashed] of series){
     let prev = -1, d = '';
     for(const [f, v] of points){
@@ -483,7 +489,7 @@ function paint(t){
     $('rpmbar').style.width = r.pct + '%';
     $('rpmbar').classList.toggle('f1-rpm-meter-fill--redline', r.isRedline);
   }
-  $('distance').textContent = num(f * race.circuitLength / 1000, 2) + ' km';
+  $('distance').textContent = race.circuitLength > 0 ? num(f * race.circuitLength / 1000, 2) + ' km' : num(f * 100, 1) + '%';
   for (const [id, v] of [['throttle', s[4]], ['brake', s[5]]]) {
     const ok = v != null && (id === 'brake' ? [0, 100].includes(v) : v >= 0 && v <= 100);
     $(id).textContent = ok ? (id === 'brake' ? (v ? 'acionado' : 'solto') : Math.round(v) + '%') : '—';
@@ -646,7 +652,7 @@ function syncGlobalLiveBar(snap) {
     syncPickers();
   }
   liveSnapshot = snap;
-  const totalLaps = liveMetaData?.totalLaps || 58;
+  const totalLaps = liveMetaData?.totalLaps || '—';
   $('live-g-clock').textContent = fmtClockS(snap.displayTimeS) + ' · V' + (snap.currentLap || 1) + '/' + totalLaps;
   $('live-g-scrub').value = String(Math.floor(snap.rawTimeS || 0));
   if ($('live-g-lap').options.length) $('live-g-lap').value = String(snap.currentLap || 1);
@@ -670,22 +676,26 @@ function syncGlobalLiveBar(snap) {
 async function ensureLiveMounted() {
   if (liveMounted || liveLoading || !race) return;
   liveLoading = true;
+  const revision = meetingRevision;
+  const sessionKey = liveSession()?.sessionKey ?? currentSessionKey;
   const mapSlot = $('live-slot-map'), cockpitSlot = $('live-slot-cockpit');
   const pitSlot = $('live-slot-pit'), paceSlot = $('live-slot-pace');
   const alertsSlot = $('live-slot-alerts'), towerSlot = $('live-slot-tower');
-  mapSlot.textContent = 'Carregando simulação ao vivo da Corrida (GP da Austrália 2026)…';
+  mapSlot.textContent = 'Carregando simulação ao vivo…';
   for (const el of [cockpitSlot, pitSlot, paceSlot, alertsSlot, towerSlot]) el.textContent = '';
   try {
     const [meta, bundle] = await Promise.all([
-      getJSON('/api/v1/live/meta?session_key=11234'), getBundle(11234)
+      getJSON('/api/v1/live/meta?session_key=' + sessionKey), getBundle(sessionKey)
     ]);
+    if (revision !== meetingRevision) return;
     liveBundle = bundle;
+    $('live-g-rate').value = '1';
     populateDrivers(meta.drivers, false);
     liveMetaData = meta;
-    $('live-g-scrub').max = String(Math.ceil(meta.durationS || 5111));
+    $('live-g-scrub').max = String(Math.ceil(meta.durationS || 0));
     const gLap = $('live-g-lap');
     gLap.replaceChildren();
-    for (let i = 1; i <= (meta.totalLaps || 58); i++) gLap.add(new Option('V' + i, String(i)));
+    for (let i = 1; i <= (meta.totalLaps || 0); i++) gLap.add(new Option('V' + i, String(i)));
     for (const el of [mapSlot, cockpitSlot, pitSlot, paceSlot, alertsSlot, towerSlot]) el.replaceChildren();
     liveStrategyCtrl = window.F1Modules?.liveStrategy?.mount(towerSlot, {
       meta,
@@ -697,13 +707,14 @@ async function ensureLiveMounted() {
     liveCabineCtrl = window.F1Modules?.liveCabine?.mount(mapSlot, {
       hideControls: true,
       slots: { map: mapSlot, cockpit: cockpitSlot },
+      circuitName: bundle.sess.circuitName || activeMeeting.circuitName || activeMeeting.meetingName,
       track: bundle.sess.track,
       fractions: bundle.sess.fractions,
       corners: bundle.sess.corners,
       meta,
       initialDriverA: initA,
       initialDriverB: initB,
-      fetchWindow: (from, to) => getJSON('/api/v1/live/window?session_key=11234&from=' + Math.floor(from) + '&to=' + Math.ceil(to)),
+      fetchWindow: (from, to) => liveWindow(sessionKey, from, to),
       onTick: snap => {
         liveStrategyCtrl?.update(snap);
         syncGlobalLiveBar(snap);
@@ -712,9 +723,11 @@ async function ensureLiveMounted() {
     liveMounted = Boolean(liveCabineCtrl && liveStrategyCtrl);
     if (!liveMounted) throw new Error('Módulo ao vivo indisponível');
   } catch {
+    if (revision !== meetingRevision) return;
+    destroyLive();
     busy('Não foi possível carregar o Pit Wall.', () => setLiveMode(true));
   } finally {
-    liveLoading = false;
+    if (revision === meetingRevision) liveLoading = false;
   }
 }
 
@@ -743,12 +756,14 @@ async function setLiveMode(enabled) {
     switchTab(activeTab);
     busy('Carregando Pit Wall…');
     $('mode-history').disabled = true;
+    const revision = meetingRevision;
     if (!liveMounted) await ensureLiveMounted();
     else {
       populateDrivers(liveMetaData.drivers, false);
       liveSnapshot = null;
       liveCabineCtrl.setDrivers(driver.number, refDriver.number === driver.number ? undefined : refDriver.number);
     }
+    if (revision !== meetingRevision) return;
     $('mode-history').disabled = false;
     if (liveMounted) busy('');
   } else {
@@ -946,7 +961,7 @@ function installPicker(select) {
   button.onclick = open;
   button.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); } };
 }
-for (const id of ['session', 'driver', 'lap', 'refDriver', 'ref', 'rate']) installPicker($(id));
+for (const id of ['meeting', 'session', 'driver', 'lap', 'refDriver', 'ref', 'rate']) installPicker($(id));
 syncPickers();
 
 function busy(message, retry) {
@@ -967,12 +982,30 @@ async function getJSON(url) {
   if (!response.ok) throw new Error('HTTP ' + response.status);
   return response.json();
 }
+async function chunkOrApi(path, api, valid) {
+  if (chunksBaseUrl && path) {
+    try {
+      const data = await getJSON(chunksBaseUrl + '/' + path);
+      if (valid(data)) return data;
+    } catch {
+      // Missing or unreadable chunks remain available through the session API.
+    }
+  }
+  return getJSON(api);
+}
+function liveWindow(sessionKey, from, to) {
+  const start = Math.floor(from), end = Math.ceil(to);
+  const path = start % 60 === 0 && end - start <= 60 ? 'live/' + sessionKey + '/w_' + start + '.json.gz' : null;
+  return chunkOrApi(path, '/api/v1/live/window?' + new URLSearchParams({session_key: sessionKey, from: start, to: end}),
+    data => data?.cars && typeof data.cars === 'object' && !Array.isArray(data.cars));
+}
 function telemetry(sessionKey, number, lapNumber) {
   const query = new URLSearchParams({session_key: sessionKey, driver: number, lap: lapNumber});
   const key = query.toString();
   if (!cache.has(key)) {
     if (cache.size >= 24) cache.delete(cache.keys().next().value);
-    const pending = getJSON('/api/v1/telemetry?' + key).then(samples => {
+    const path = 'telemetry/' + sessionKey + '/' + number + '_' + lapNumber + '.json.gz';
+    const pending = chunkOrApi(path, '/api/v1/telemetry?' + key, data => Array.isArray(data) && data.length >= 2).then(samples => {
       if (!Array.isArray(samples) || samples.length < 2) throw new Error('Sem telemetria');
       return samples;
     }).catch(error => {
@@ -1084,16 +1117,19 @@ async function getBundle(key) {
 }
 
 async function loadSession(sessionKey) {
+  const revision = meetingRevision;
   currentSessionKey = Number(sessionKey);
+  requestId++;
   pause();
-  busy('Carregando sessão da Austrália…');
+  busy('Carregando sessão…');
   try {
     const bundle = await getBundle(Number(sessionKey));
-    if (Number(sessionKey) !== currentSessionKey) return;
+    if (revision !== meetingRevision || Number(sessionKey) !== currentSessionKey) return;
     race = bundle.sess;
     strategyData = bundle.strat;
     raceContextData = bundle.ctx;
     if (!race?.drivers?.length) throw new Error('Sessão vazia');
+    updateBadge(race);
     fractions = race.fractions;
     if (window.F1Modules?.race?.renderWeatherBar) {
       window.F1Modules.race.renderWeatherBar($('weather-bar'), raceContextData?.weather || []);
@@ -1103,29 +1139,104 @@ async function loadSession(sessionKey) {
     renderedDriver = null;
     markTabsDirty();
     await selectDriver();
+    if (revision !== meetingRevision || Number(sessionKey) !== currentSessionKey) return;
+    if (liveMode) {
+      historicalPair = {driver, refDriver, reference: $('refDriver').value};
+      await setLiveMode(true);
+    }
   } catch {
+    if (revision !== meetingRevision || Number(sessionKey) !== currentSessionKey) return;
     busy('Sessão indisponível. Verifique a conexão com o servidor.', () => loadSession(currentSessionKey));
   }
 }
 
-async function start() {
-  busy('Carregando o GP da Austrália 2026…');
+function meetingLabel(m) {
+  return [m.meetingName || m.circuitName || 'GP', m.year].filter(Boolean).join(' ');
+}
+function updateBadge(session = {}) {
+  $('meeting-badge').textContent = meetingLabel({
+    meetingName: session.meetingName || activeMeeting.meetingName,
+    circuitName: session.circuitName || activeMeeting.circuitName,
+    year: session.year || activeMeeting.year
+  });
+}
+function liveSession() {
+  return sessionsList.findLast(s => s.name === 'Race' || (s.type === 'Race' && s.name !== 'Sprint'))
+    || sessionsList.findLast(s => s.name === 'Sprint' || s.type === 'Sprint');
+}
+function destroyLive() {
+  liveCabineCtrl?.destroy();
+  liveStrategyCtrl?.destroy?.();
+  for (const slot of ['map','cockpit','pit','pace','alerts','tower']) $('live-slot-' + slot).replaceChildren();
+  liveCabineCtrl = liveStrategyCtrl = liveBundle = liveMetaData = liveSnapshot = historicalPair = null;
+  liveMounted = liveLoading = false;
+}
+async function loadMeeting(meetingKey) {
+  const revision = ++meetingRevision;
+  activeMeeting = meetings.find(m => String(m.meetingKey) === String(meetingKey));
+  closePicker();
+  pause();
+  destroyLive();
+  $('mode-history').disabled = false;
+  requestId++;
+  sessionsList = [];
+  currentSessionKey = race = rows = null;
+  $('session').replaceChildren();
+  syncPickers();
+  updateBadge();
+  busy('Carregando sessão…');
   try {
-    sessionsList = await getJSON('/api/v1/sessions');
-    const sSel = $('session');
-    sSel.replaceChildren();
-    for (const s of sessionsList) {
-      sSel.add(new Option(SESSION_LABELS[s.name] || s.name, s.sessionKey));
-    }
-    const defaultSess = sessionsList.find(s => s.sessionKey === 11234) || sessionsList.at(-1);
-    sSel.value = String(defaultSess.sessionKey);
+    const list = activeMeeting.sessions || await getJSON('/api/v1/sessions?meeting_key=' + encodeURIComponent(meetingKey));
+    if (revision !== meetingRevision) return;
+    if (!list.length) throw new Error('GP sem sessões');
+    sessionsList = list;
+    const select = $('session');
+    for (const s of list) select.add(new Option(SESSION_LABELS[s.name] || s.name, s.sessionKey));
+    const initial = list.find(s => Number(s.sessionKey) === Number(activeMeeting.raceSessionKey))
+      || liveSession() || list.at(-1);
+    select.value = String(initial.sessionKey);
     syncPickers();
-    await loadSession(defaultSess.sessionKey);
+    await loadSession(initial.sessionKey);
+  } catch {
+    if (revision === meetingRevision) busy('Sessões indisponíveis para este GP.', () => loadMeeting(meetingKey));
+  }
+}
+async function getMeetings() {
+  try {
+    const list = await getJSON('/api/v1/meetings');
+    if (Array.isArray(list) && list.length) return list.map(m => ({
+      ...m, meetingName: m.meetingName || m.name, circuitName: m.circuitName || m.circuit
+    }));
+  } catch {
+    // Older servers expose the weekend through the sessions endpoint.
+  }
+  const grouped = new Map();
+  for (const s of await getJSON('/api/v1/sessions')) {
+    const year = s.year || s.dateStart?.slice(0, 4);
+    const circuitName = s.circuitName || s.circuit;
+    const key = s.meetingKey ?? [year, circuitName].join('/');
+    if (!grouped.has(key)) grouped.set(key, {meetingKey:key, meetingName:s.meetingName, circuitName, year, sessions:[]});
+    grouped.get(key).sessions.push(s);
+  }
+  return [...grouped.values()];
+}
+async function start() {
+  busy('Carregando GPs…');
+  try {
+    const [list, config] = await Promise.all([getMeetings(), getJSON('/api/v1/config').catch(() => null)]);
+    if (!list.length) throw new Error('Nenhum GP disponível');
+    meetings = list;
+    chunksBaseUrl = (config?.chunksBaseUrl || '').trim().replace(/\/+$/, '');
+    const select = $('meeting');
+    select.replaceChildren();
+    for (const m of meetings) select.add(new Option(meetingLabel(m), m.meetingKey));
+    await loadMeeting(select.value);
   } catch {
     busy('Servidor indisponível. Verifique a conexão.', start);
   }
 }
 
+$('meeting').onchange = () => loadMeeting($('meeting').value);
 $('retry').onclick = () => retryAction?.();
 $('session').onchange = () => loadSession($('session').value);
 $('driver').onchange = () => liveMode ? liveCabineCtrl?.setDrivers(+$('driver').value) : selectDriver();
