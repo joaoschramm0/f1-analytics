@@ -55,6 +55,16 @@ CREATE INDEX IF NOT EXISTS api_records_source_key_idx
     ON raw.api_records (endpoint, source_key_hash, first_seen_at DESC);
 CREATE INDEX IF NOT EXISTS api_records_payload_idx
     ON raw.api_records USING GIN (record_payload jsonb_path_ops);
+CREATE INDEX IF NOT EXISTS api_records_meeting_idx
+    ON raw.api_records (
+        endpoint,
+        (COALESCE(record_payload->>'meeting_key', record_payload->>'meetingKey'))
+    );
+CREATE INDEX IF NOT EXISTS api_records_session_idx
+    ON raw.api_records (
+        endpoint,
+        (COALESCE(record_payload->>'session_key', source_key->>'session_key'))
+    );
 
 CREATE TABLE IF NOT EXISTS raw.response_records (
     response_id BIGINT NOT NULL REFERENCES raw.api_responses(response_id),
@@ -422,5 +432,162 @@ CREATE TABLE IF NOT EXISTS mart.driver_track_metrics (
     PRIMARY KEY (session_key, driver_number, recorded_at)
 );
 
+ALTER TABLE mart.driver_lap_metrics ADD COLUMN IF NOT EXISTS has_telemetry BOOLEAN;
+
+CREATE TABLE IF NOT EXISTS mart.session_live_bounds (
+    session_key BIGINT PRIMARY KEY,
+    t_start TIMESTAMPTZ,
+    t_end TIMESTAMPTZ,
+    duration_s DOUBLE PRECISION,
+    total_laps INTEGER,
+    window_size_s INTEGER NOT NULL DEFAULT 60,
+    exported_at TIMESTAMPTZ
+);
+
 CREATE INDEX IF NOT EXISTS driver_track_metrics_position_idx
     ON mart.driver_track_metrics (session_key, lap_number, track_position);
+CREATE INDEX IF NOT EXISTS driver_session_summary_meeting_idx
+    ON mart.driver_session_summary (meeting_key, session_key, driver_number);
+
+CREATE OR REPLACE VIEW mart.meeting_overview AS
+SELECT
+    m.meeting_key,
+    m.year,
+    m.meeting_name,
+    m.meeting_official_name,
+    m.location,
+    m.country_code,
+    m.country_name,
+    m.circuit_key,
+    m.circuit_short_name,
+    m.date_start,
+    m.date_end,
+    m.is_cancelled,
+    COUNT(s.session_key)::INTEGER AS session_count
+FROM core.meetings AS m
+LEFT JOIN core.sessions AS s ON s.meeting_key = m.meeting_key
+GROUP BY
+    m.meeting_key,
+    m.year,
+    m.meeting_name,
+    m.meeting_official_name,
+    m.location,
+    m.country_code,
+    m.country_name,
+    m.circuit_key,
+    m.circuit_short_name,
+    m.date_start,
+    m.date_end,
+    m.is_cancelled;
+
+CREATE OR REPLACE VIEW mart.session_overview AS
+WITH driver_counts AS (
+    SELECT session_key, COUNT(*)::INTEGER AS driver_count
+    FROM core.driver_entries
+    GROUP BY session_key
+),
+lap_counts AS (
+    SELECT session_key, COUNT(*)::INTEGER AS lap_count
+    FROM core.laps
+    GROUP BY session_key
+),
+result_counts AS (
+    SELECT session_key, COUNT(*)::INTEGER AS result_count
+    FROM core.session_results
+    GROUP BY session_key
+)
+SELECT
+    s.session_key,
+    s.meeting_key,
+    s.session_type,
+    s.session_name,
+    s.date_start,
+    s.date_end,
+    s.circuit_short_name,
+    s.country_name,
+    s.location,
+    s.year,
+    s.is_cancelled,
+    COALESCE(d.driver_count, 0) AS driver_count,
+    COALESCE(l.lap_count, 0) AS lap_count,
+    COALESCE(r.result_count, 0) AS result_count
+FROM core.sessions AS s
+LEFT JOIN driver_counts AS d ON d.session_key = s.session_key
+LEFT JOIN lap_counts AS l ON l.session_key = s.session_key
+LEFT JOIN result_counts AS r ON r.session_key = s.session_key;
+
+CREATE OR REPLACE VIEW mart.driver_season_overview AS
+SELECT
+    s.year,
+    d.driver_number,
+    MAX(d.full_name) AS full_name,
+    MAX(d.name_acronym) AS name_acronym,
+    STRING_AGG(DISTINCT d.team_name, ', ' ORDER BY d.team_name) AS teams,
+    COUNT(DISTINCT s.meeting_key)::INTEGER AS meeting_count,
+    COUNT(DISTINCT d.session_key)::INTEGER AS session_count
+FROM core.driver_entries AS d
+JOIN core.sessions AS s ON s.session_key = d.session_key
+GROUP BY s.year, d.driver_number;
+
+CREATE OR REPLACE VIEW mart.driver_session_overview AS
+SELECT
+    d.session_key,
+    d.driver_number,
+    d.meeting_key,
+    d.full_name,
+    d.name_acronym,
+    d.team_name,
+    s.session_type,
+    s.session_name,
+    COALESCE(sm.lap_count, 0) AS lap_count,
+    sm.best_lap_s,
+    sm.best_sector_1_s,
+    sm.best_sector_2_s,
+    sm.best_sector_3_s,
+    sm.speed_max,
+    sm.speed_trap_max,
+    sm.average_speed,
+    sm.throttle_percentage,
+    sm.braking_events,
+    sm.result_position,
+    sm.result_gap_s
+FROM core.driver_entries AS d
+JOIN core.sessions AS s ON s.session_key = d.session_key
+LEFT JOIN mart.driver_session_summary AS sm
+    ON sm.session_key = d.session_key
+   AND sm.driver_number = d.driver_number;
+
+CREATE OR REPLACE VIEW mart.driver_strategy_summary AS
+WITH stint_summary AS (
+    SELECT
+        session_key,
+        driver_number,
+        COUNT(*)::INTEGER AS stint_count,
+        MIN(lap_start) AS first_lap,
+        MAX(lap_end) AS last_lap,
+        STRING_AGG(DISTINCT compound, ', ' ORDER BY compound) AS compounds
+    FROM core.stints
+    GROUP BY session_key, driver_number
+),
+pit_summary AS (
+    SELECT
+        session_key,
+        driver_number,
+        COUNT(*)::INTEGER AS pit_stop_count,
+        SUM(stop_duration) AS total_stop_duration_s
+    FROM core.pit_stops
+    GROUP BY session_key, driver_number
+)
+SELECT
+    COALESCE(st.session_key, ps.session_key) AS session_key,
+    COALESCE(st.driver_number, ps.driver_number) AS driver_number,
+    st.stint_count,
+    st.first_lap,
+    st.last_lap,
+    st.compounds,
+    ps.pit_stop_count,
+    ps.total_stop_duration_s
+FROM stint_summary AS st
+FULL OUTER JOIN pit_summary AS ps
+    ON ps.session_key = st.session_key
+   AND ps.driver_number = st.driver_number;

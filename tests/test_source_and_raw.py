@@ -1,3 +1,4 @@
+from f1_analytics.pipeline import is_official_grand_prix, session_endpoint_names
 from f1_analytics.raw_store import source_key
 from f1_analytics.source import OpenF1Client
 
@@ -28,3 +29,16 @@ def test_circuit_info_supports_camel_case_source_fields():
         "circuit_key": 61,
         "year": 2023,
     }
+
+
+def test_season_scope_excludes_tests_and_cancelled_meetings():
+    assert is_official_grand_prix({"meeting_name": "Australian Grand Prix"})
+    assert not is_official_grand_prix({"meeting_name": "Pre-Season Testing"})
+    assert not is_official_grand_prix({"meeting_name": "Bahrain Grand Prix", "is_cancelled": True})
+
+
+def test_starting_grid_is_requested_with_qualifying_not_race_session():
+    assert "starting_grid" in session_endpoint_names("Qualifying")
+    assert "starting_grid" in session_endpoint_names("Sprint Qualifying")
+    assert "starting_grid" not in session_endpoint_names("Race")
+    assert "position" in session_endpoint_names("Race")

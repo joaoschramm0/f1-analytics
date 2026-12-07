@@ -5,11 +5,14 @@ import json
 import os
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
+from .exporter import export_chunks
 from .pipeline import IngestionPipeline, RequestSpec
 from .raw_store import RawStore
 from .source import FetchAttempt, FetchResult, OpenF1Client
 from .transform import PandasTreatment, TreatmentStore
+from .validation import PipelineValidator
 
 DEFAULT_DSN = os.getenv(
     "DATABASE_URL",
@@ -42,6 +45,22 @@ def store_from_args(args) -> RawStore:
     return store
 
 
+def client_from_args(args) -> OpenF1Client:
+    return OpenF1Client(
+        timeout=args.timeout,
+        retries=args.retries,
+        backoff=args.backoff,
+        max_requests_per_second=args.max_requests_per_second,
+        max_requests_per_minute=args.max_requests_per_minute,
+    )
+
+
+def init_database(args) -> None:
+    store = store_from_args(args)
+    store.close()
+    print(json.dumps({"status": "initialized", "database_url": args.database_url}))
+
+
 def ingest_samples(args) -> None:
     store = store_from_args(args)
     try:
@@ -61,34 +80,184 @@ def ingest_samples(args) -> None:
 def ingest_meeting(args) -> None:
     store = store_from_args(args)
     try:
-        summary = IngestionPipeline(OpenF1Client(), store).ingest_meeting(args.meeting_key)
+        summary = IngestionPipeline(
+            client_from_args(args), store, workers=args.workers
+        ).ingest_meeting(args.meeting_key, resume=args.resume)
         print(json.dumps(summary.__dict__, ensure_ascii=False, indent=2))
     finally:
         store.close()
 
 
+def ingest_season(args) -> None:
+    store = store_from_args(args)
+    try:
+        summary = IngestionPipeline(
+            client_from_args(args), store, workers=args.workers
+        ).ingest_season(args.year, resume=args.resume)
+        print(json.dumps(summary.__dict__, ensure_ascii=False, indent=2))
+    finally:
+        store.close()
+
+
+def _merge_records(
+    target: dict[str, list[dict[str, Any]]], source: dict[str, list[dict[str, Any]]]
+):
+    for endpoint, records in source.items():
+        target.setdefault(endpoint, []).extend(records)
+
+
+def _records_for_treatment(
+    store: RawStore, args
+) -> tuple[dict[str, list[dict[str, Any]]], list[int]]:
+    if args.meeting_key is not None:
+        return store.records_by_endpoint(meeting_key=args.meeting_key), [args.meeting_key]
+    if args.year is not None:
+        meeting_keys = store.meeting_keys_for_year(args.year)
+        records: dict[str, list[dict[str, Any]]] = {}
+        for meeting_key in meeting_keys:
+            _merge_records(records, store.records_by_endpoint(meeting_key=meeting_key))
+        return records, meeting_keys
+    return store.records_by_endpoint(), []
+
+
+def _values(frame, column: str) -> list[int]:
+    if column not in frame:
+        return []
+    values = []
+    for value in frame[column].tolist():
+        try:
+            if value is not None:
+                values.append(int(value))
+        except (TypeError, ValueError):
+            continue
+    return sorted(set(values))
+
+
+def _treatment_scope(result, meeting_keys: list[int]) -> dict[str, Any]:
+    frames = result.frames
+    session_keys = _values(frames.get("sessions"), "session_key")
+    circuit_frame = frames.get("circuit_versions")
+    circuit_years: list[tuple[int, int]] = []
+    if circuit_frame is not None and not circuit_frame.empty:
+        for _, row in circuit_frame.iterrows():
+            try:
+                circuit_years.append((int(row["circuit_key"]), int(row["year"])))
+            except (KeyError, TypeError, ValueError):
+                continue
+    return {
+        "meeting_keys": sorted(set(meeting_keys)),
+        "session_keys": session_keys,
+        "circuit_years": sorted(set(circuit_years)),
+    }
+
+
 def treat(args) -> None:
     store = store_from_args(args)
     try:
-        records = store.records_by_endpoint(latest=True)
-        result = PandasTreatment(records).build()
-        TreatmentStore(store.connection).write(result)
-        print(
-            json.dumps(
-                {name: len(frame) for name, frame in result.frames.items()},
-                ensure_ascii=False,
-                indent=2,
-            )
-        )
+        session_filter = getattr(args, "session_key", None)
+        if session_filter is not None:
+            session_records = store.records(endpoint="sessions", session_keys=[session_filter])
+            if not session_records:
+                raise SystemExit(f"Session {session_filter} não encontrada na RAW")
+            meeting_keys = [int(session_records[0]["payload"]["meeting_key"])]
+        elif args.meeting_key is not None:
+            meeting_keys = [args.meeting_key]
+        elif args.year is not None:
+            meeting_keys = store.meeting_keys_for_year(args.year)
+        else:
+            meeting_keys = []
+
+        # Real meetings contain millions of telemetry records. Treating one session
+        # at a time bounds memory while scoped replacement keeps reruns idempotent.
+        if meeting_keys:
+            counts: dict[str, int] = {}
+            treatment_store = TreatmentStore(store.connection)
+            for meeting_key in meeting_keys:
+                session_keys = store.session_keys_for_meeting(meeting_key)
+                if session_filter is not None:
+                    session_keys = [key for key in session_keys if key == session_filter]
+                for session_key in session_keys:
+                    records = store.records_for_session(meeting_key, session_key)
+                    result = PandasTreatment(records).build()
+                    scope = _treatment_scope(result, [meeting_key])
+                    treatment_store.write(result, scope=scope)
+                    for name, frame in result.frames.items():
+                        counts[name] = counts.get(name, 0) + len(frame)
+                    print(
+                        json.dumps(
+                            {
+                                "meeting_key": meeting_key,
+                                "session_key": session_key,
+                                "status": "treated",
+                            }
+                        ),
+                        flush=True,
+                    )
+        else:
+            records, _ = _records_for_treatment(store, args)
+            result = PandasTreatment(records).build()
+            TreatmentStore(store.connection).write(result)
+            counts = {name: len(frame) for name, frame in result.frames.items()}
+        print(json.dumps(counts, ensure_ascii=False, indent=2))
     finally:
         store.close()
+
+
+def validate(args) -> None:
+    store = store_from_args(args)
+    try:
+        report = PipelineValidator(store.connection).validate(
+            year=args.year,
+            meeting_key=args.meeting_key,
+        )
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+        if not report.valid:
+            raise SystemExit(1)
+    finally:
+        store.close()
+
+
+def export(args) -> None:
+    store = store_from_args(args)
+    try:
+        manifest = export_chunks(
+            store.connection,
+            args.out_dir,
+            meeting_key=args.meeting_key,
+            session_key=args.session_key,
+            window_size=args.window_size,
+            include_raw_parquet=args.include_raw_parquet,
+            upload_r2=args.upload_r2,
+        )
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    finally:
+        store.close()
+    print(json.dumps(manifest, ensure_ascii=False, indent=2))
+
+
+def _add_scope_arguments(parser, include_session: bool = False) -> None:
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--year", type=int, help="Filtrar a temporada")
+    group.add_argument("--meeting-key", type=int, help="Filtrar um meeting")
+    if include_session:
+        group.add_argument("--session-key", type=int, help="Filtrar uma session")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="OpenF1 ingestion and treatment pipeline")
     parser.add_argument("--database-url", default=DEFAULT_DSN)
     parser.add_argument("--schema-file", default="database/schema.sql")
+    parser.add_argument("--timeout", type=float, default=30.0)
+    parser.add_argument("--retries", type=int, default=2)
+    parser.add_argument("--backoff", type=float, default=0.5)
+    parser.add_argument("--max-requests-per-second", type=int, default=3)
+    parser.add_argument("--max-requests-per-minute", type=int, default=30)
+    parser.add_argument("--workers", type=int, default=3)
     subparsers = parser.add_subparsers(dest="command", required=True)
+
+    init = subparsers.add_parser("init", help="Initialize the PostgreSQL schema")
+    init.set_defaults(function=init_database)
 
     samples = subparsers.add_parser(
         "ingest-samples", help="Load the generated API sample JSON into RAW"
@@ -98,12 +267,41 @@ def main() -> None:
 
     meeting = subparsers.add_parser("ingest-meeting", help="Fetch and ingest a complete meeting")
     meeting.add_argument("meeting_key", type=int)
+    meeting.add_argument(
+        "--resume", action="store_true", help="Reuse successful requests from previous runs"
+    )
     meeting.set_defaults(function=ingest_meeting)
 
-    treatment = subparsers.add_parser(
-        "treat", help="Build typed core tables and Dashboard metrics from RAW"
+    season = subparsers.add_parser("ingest-season", help="Discover and ingest a complete season")
+    season.add_argument("--year", type=int, required=True)
+    season.add_argument(
+        "--resume", action="store_true", help="Reuse successful requests from previous runs"
     )
+    season.set_defaults(function=ingest_season)
+
+    treatment = subparsers.add_parser(
+        "treat", help="Build typed core tables and dashboard metrics from RAW"
+    )
+    _add_scope_arguments(treatment, include_session=True)
     treatment.set_defaults(function=treat)
+
+    validation = subparsers.add_parser("validate", help="Validate the persisted pipeline contract")
+    _add_scope_arguments(validation)
+    validation.set_defaults(function=validate)
+
+    chunks = subparsers.add_parser("export-chunks", help="Export static telemetry and live chunks")
+    scope = chunks.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--meeting-key", type=int)
+    scope.add_argument("--session-key", type=int)
+    chunks.add_argument("--out-dir", type=Path, default=Path("data/r2-export"))
+    chunks.add_argument("--window-size", type=int, default=60)
+    chunks.add_argument(
+        "--include-raw-parquet",
+        action="store_true",
+        help="Archive RAW records for the whole meeting, including with --session-key",
+    )
+    chunks.add_argument("--upload-r2", action="store_true")
+    chunks.set_defaults(function=export)
 
     args = parser.parse_args()
     args.function(args)

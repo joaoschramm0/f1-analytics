@@ -1,6 +1,12 @@
 import pandas as pd
 
-from f1_analytics.transform import PandasTreatment, map_match_locations, parse_gap
+from f1_analytics.transform import (
+    PandasTreatment,
+    assign_laps,
+    join_car_and_location,
+    map_match_locations,
+    parse_gap,
+)
 
 
 def test_parse_gap_handles_laps_and_numbers():
@@ -49,6 +55,53 @@ def test_map_matching_projects_points_and_marks_quality():
     assert result["map_match_quality"].tolist() == ["matched", "matched"]
     assert result["track_position"].tolist() == [0.25, 0.75]
     assert result["corner_number"].tolist() == [1, 1]
+
+
+def test_temporal_join_and_lap_assignment_respect_tolerances():
+    car = pd.DataFrame(
+        [
+            {
+                "session_key": 10,
+                "driver_number": 12,
+                "recorded_at": pd.Timestamp("2025-01-01T12:00:01.200Z"),
+                "speed": 200,
+            }
+        ]
+    )
+    location = pd.DataFrame(
+        [
+            {
+                "session_key": 10,
+                "driver_number": 12,
+                "recorded_at": pd.Timestamp("2025-01-01T12:00:01Z"),
+                "x": 1,
+                "y": 2,
+                "z": 3,
+                "track_position": 0.5,
+                "distance_along_track": 50,
+                "corner_number": 1,
+                "map_match_quality": "matched",
+            }
+        ]
+    )
+    laps = pd.DataFrame(
+        [
+            {
+                "session_key": 10,
+                "driver_number": 12,
+                "lap_number": 1,
+                "date_start": pd.Timestamp("2025-01-01T12:00:00Z"),
+                "lap_duration": 90.0,
+            }
+        ]
+    )
+
+    joined = join_car_and_location(car, location)
+    assigned = assign_laps(joined, laps)
+
+    assert assigned.loc[0, "join_quality"] == "matched"
+    assert assigned.loc[0, "track_position"] == 0.5
+    assert assigned.loc[0, "lap_number"] == 1
 
 
 def test_treatment_normalizes_qualifying_arrays_and_builds_metrics():

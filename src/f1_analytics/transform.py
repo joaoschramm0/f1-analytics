@@ -1,13 +1,16 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import psycopg
 from psycopg import sql
 from psycopg.types.json import Jsonb
+
+from .live_metadata import refresh_live_metadata
 
 
 def _records(items: Iterable[dict[str, Any]]) -> pd.DataFrame:
@@ -22,7 +25,7 @@ def _records(items: Iterable[dict[str, Any]]) -> pd.DataFrame:
 def _datetime(frame: pd.DataFrame, column: str, target: str | None = None) -> pd.DataFrame:
     target = target or column
     if column in frame:
-        frame[target] = pd.to_datetime(frame[column], utc=True, errors="coerce")
+        frame[target] = pd.to_datetime(frame[column], utc=True, errors="coerce", format="mixed")
     return frame
 
 
@@ -106,6 +109,67 @@ def cumulative_reference(
     return result
 
 
+def _project_arrays(
+    points: np.ndarray, starts: np.ndarray, ends: np.ndarray, start_s: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Project many points onto a small candidate set of polyline segments."""
+    vectors = ends - starts
+    lengths_squared = np.einsum("ij,ij->i", vectors, vectors)
+    lengths_squared[lengths_squared == 0] = 1.0
+    relative = points[:, None, :] - starts[None, :, :]
+    factors = np.einsum("nsi,si->ns", relative, vectors) / lengths_squared
+    np.clip(factors, 0.0, 1.0, out=factors)
+    projected = starts[None, :, :] + factors[:, :, None] * vectors[None, :, :]
+    squared = np.sum((points[:, None, :] - projected) ** 2, axis=2)
+    nearest = np.argmin(squared, axis=1)
+    rows = np.arange(len(points))
+    segment_lengths = np.sqrt(lengths_squared)
+    return start_s[nearest] + factors[rows, nearest] * segment_lengths[nearest], np.sqrt(
+        squared[rows, nearest]
+    )
+
+
+def _project_with_spatial_grid(
+    points: np.ndarray, reference: pd.DataFrame, max_distance: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Project points without the O(samples × all-segments) Python loop."""
+    vertices = reference[["x", "y"]].to_numpy(dtype=float)
+    starts, ends = vertices[:-1], vertices[1:]
+    start_s = reference["distance_along_track"].to_numpy(dtype=float)[:-1]
+    cell_size = max(max_distance, 1.0)
+    grid: dict[tuple[int, int], list[int]] = {}
+    for segment, (start, end) in enumerate(zip(starts, ends, strict=True)):
+        low = np.floor((np.minimum(start, end) - max_distance) / cell_size).astype(int)
+        high = np.floor((np.maximum(start, end) + max_distance) / cell_size).astype(int)
+        for cell_x in range(low[0], high[0] + 1):
+            for cell_y in range(low[1], high[1] + 1):
+                grid.setdefault((cell_x, cell_y), []).append(segment)
+
+    distances = np.full(len(points), np.nan)
+    positions = np.full(len(points), np.nan)
+    cells = np.floor(points / cell_size).astype(int)
+    unique_cells, inverse = np.unique(cells, axis=0, return_inverse=True)
+    unresolved: list[np.ndarray] = []
+    for cell_index, cell in enumerate(unique_cells):
+        row_indexes = np.flatnonzero(inverse == cell_index)
+        candidates = np.asarray(grid.get(tuple(cell), []), dtype=int)
+        if not len(candidates):
+            unresolved.append(row_indexes)
+            continue
+        positions[row_indexes], distances[row_indexes] = _project_arrays(
+            points[row_indexes], starts[candidates], ends[candidates], start_s[candidates]
+        )
+    # Outliers outside the expanded track grid still receive their nearest projection.
+    if unresolved:
+        indexes = np.concatenate(unresolved)
+        for chunk_start in range(0, len(indexes), 10_000):
+            chunk = indexes[chunk_start : chunk_start + 10_000]
+            positions[chunk], distances[chunk] = _project_arrays(
+                points[chunk], starts, ends, start_s
+            )
+    return positions, distances
+
+
 def map_match_locations(
     locations: pd.DataFrame,
     maps: dict[int, tuple[pd.DataFrame, pd.DataFrame]],
@@ -120,47 +184,46 @@ def map_match_locations(
             map_match_quality=pd.Series(dtype="string"),
         )
     output = locations.copy()
-    output["track_position"] = pd.NA
-    output["distance_along_track"] = pd.NA
-    output["corner_number"] = pd.NA
+    output["track_position"] = np.nan
+    output["distance_along_track"] = np.nan
+    output["corner_number"] = pd.Series(pd.NA, index=output.index, dtype="Int64")
     output["map_match_quality"] = "unmatched"
-    output["distance_to_reference_m"] = pd.NA
+    output["distance_to_reference_m"] = np.nan
 
     for meeting_key, indexes in output.groupby("meeting_key", dropna=False).groups.items():
         try:
             reference, corners = maps[int(meeting_key)]
         except (KeyError, TypeError, ValueError):
             continue
-        if reference.empty:
+        valid = output.loc[indexes, ["x", "y"]].notna().all(axis=1)
+        valid_indexes = valid.index[valid]
+        if reference.empty or valid_indexes.empty:
             continue
-        previous_s: float | None = None
-        for index in indexes:
-            row = output.loc[index]
-            if pd.isna(row.get("x")) or pd.isna(row.get("y")):
-                continue
-            projection = project_point(float(row.x), float(row.y), reference)
-            # Prefer continuous progress when two parts of a circuit are spatially close.
-            if previous_s is not None:
-                total = float(reference.distance_along_track.iloc[-1])
-                candidates = [projection]
-                if projection["s"] + total * 0.35 < previous_s:
-                    shifted = dict(projection)
-                    shifted["s"] += total
-                    candidates.append(shifted)
-                projection = min(candidates, key=lambda item: abs(item["s"] - previous_s))
-                projection["s"] = projection["s"] % total if total else projection["s"]
-            total = float(reference.distance_along_track.iloc[-1])
-            previous_s = projection["s"]
-            output.at[index, "distance_along_track"] = projection["s"]
-            output.at[index, "track_position"] = projection["s"] / total if total else 0.0
-            output.at[index, "distance_to_reference_m"] = projection["distance"]
-            if projection["distance"] <= max_distance:
-                output.at[index, "map_match_quality"] = "matched"
-                if not corners.empty:
-                    distances = (corners["distance_along_track"] - projection["s"]).abs()
-                    nearest = distances.idxmin()
-                    if float(distances.loc[nearest]) <= corner_window:
-                        output.at[index, "corner_number"] = corners.loc[nearest, "corner_number"]
+        positions, distances = _project_with_spatial_grid(
+            output.loc[valid_indexes, ["x", "y"]].to_numpy(dtype=float),
+            reference,
+            max_distance,
+        )
+        total = float(reference.distance_along_track.iloc[-1])
+        output.loc[valid_indexes, "distance_along_track"] = positions
+        output.loc[valid_indexes, "track_position"] = positions / total if total else 0.0
+        output.loc[valid_indexes, "distance_to_reference_m"] = distances
+        matched = distances <= max_distance
+        output.loc[valid_indexes[matched], "map_match_quality"] = "matched"
+        if not corners.empty and matched.any():
+            corner_s = corners["distance_along_track"].to_numpy(dtype=float)
+            corner_numbers = corners["corner_number"].to_numpy(dtype=int)
+            matched_indexes = valid_indexes[matched]
+            matched_s = positions[matched]
+            for start in range(0, len(matched_s), 100_000):
+                values = matched_s[start : start + 100_000]
+                delta = np.abs(values[:, None] - corner_s[None, :])
+                if total:
+                    delta = np.minimum(delta, total - delta)
+                nearest = np.argmin(delta, axis=1)
+                close = delta[np.arange(len(values)), nearest] <= corner_window
+                target = matched_indexes[start : start + 100_000][close]
+                output.loc[target, "corner_number"] = corner_numbers[nearest[close]]
     return output
 
 
@@ -233,27 +296,34 @@ def join_car_and_location(
 def assign_laps(samples: pd.DataFrame, laps: pd.DataFrame) -> pd.DataFrame:
     if samples.empty:
         return samples.assign(lap_number=pd.Series(dtype="Int64"))
-    result = samples.copy()
-    result["lap_number"] = pd.NA
-    if laps.empty:
-        return result
-    for values, indexes in result.groupby(
-        ["session_key", "driver_number"], dropna=False
-    ).groups.items():
+    groups = []
+    for values, left in samples.groupby(["session_key", "driver_number"], dropna=False):
         session_key, driver_number = values if isinstance(values, tuple) else (values,)
-        candidates = laps[(laps.session_key == session_key) & (laps.driver_number == driver_number)]
-        for index in indexes:
-            timestamp = result.at[index, "recorded_at"]
-            matches = candidates[
-                (candidates.date_start <= timestamp)
-                & (
-                    candidates.date_start
-                    + pd.to_timedelta(candidates.lap_duration.fillna(0), unit="s")
-                    >= timestamp
-                )
-            ]
-            if not matches.empty:
-                result.at[index, "lap_number"] = matches.iloc[0].lap_number
+        left = left.sort_values("recorded_at").copy()
+        candidates = laps[
+            (laps.session_key == session_key)
+            & (laps.driver_number == driver_number)
+            & laps.date_start.notna()
+        ].sort_values("date_start")
+        if candidates.empty:
+            left["lap_number"] = pd.NA
+        else:
+            intervals = candidates[["date_start", "lap_number", "lap_duration"]].copy()
+            duration_end = intervals.date_start + pd.to_timedelta(intervals.lap_duration, unit="s")
+            intervals["lap_end"] = intervals.date_start.shift(-1).fillna(duration_end)
+            left = pd.merge_asof(
+                left,
+                intervals[["date_start", "lap_number", "lap_end"]],
+                left_on="recorded_at",
+                right_on="date_start",
+                direction="backward",
+            )
+            outside = left.lap_end.notna() & (left.recorded_at > left.lap_end)
+            left.loc[outside, "lap_number"] = pd.NA
+            left.drop(columns=["date_start", "lap_end"], inplace=True)
+        groups.append(left)
+    result = pd.concat(groups, ignore_index=True) if groups else samples.copy()
+    result["lap_number"] = result["lap_number"].astype("Int64")
     return result
 
 
@@ -408,7 +478,7 @@ class PandasTreatment:
             ):
                 _number(frame, column)
 
-        maps, circuit_versions, track_points, track_corners = self._build_maps()
+        maps, circuit_versions, track_points, track_corners = self._build_maps(meetings)
         locations = map_match_locations(locations, maps)
         joined = join_car_and_location(car, locations)
         joined = assign_laps(joined, laps)
@@ -650,55 +720,64 @@ class PandasTreatment:
                 result[column] = pd.NA
         return result[columns]
 
-    def _build_maps(self):
+    def _build_maps(self, meetings: pd.DataFrame):
         versions, points, corners, maps = [], [], [], {}
         for item in self.records.get("circuit_info", []):
             payload = item["payload"]
             circuit_key = int(payload.get("circuitKey") or payload.get("circuit_key"))
-            year = int(payload["year"])
+            requested_year = item.get("request_params", {}).get("year")
+            targets: list[tuple[int, int | None]] = []
+            if not meetings.empty and "circuit_key" in meetings:
+                matching = meetings[meetings.circuit_key == circuit_key]
+                targets = [
+                    (int(row.year), int(row.meeting_key))
+                    for row in matching.itertuples()
+                    if pd.notna(row.year) and pd.notna(row.meeting_key)
+                ]
+            if not targets:
+                year = int(requested_year or payload["year"])
+                meeting = payload.get("meetingKey")
+                targets = [(year, int(meeting) if meeting is not None else None)]
             reference = cumulative_reference(
                 payload.get("x", []), payload.get("y", []), payload.get("trackPositionTime", [])
             )
             if reference.empty:
                 continue
-            corner_rows = []
-            for corner in payload.get("corners", []):
-                projected = project_point(
-                    float(corner["trackPosition"]["x"]),
-                    float(corner["trackPosition"]["y"]),
-                    reference,
-                )
-                total = float(reference.distance_along_track.iloc[-1])
-                corner_rows.append(
+            for year, meeting_key in targets:
+                corner_rows = []
+                for corner in payload.get("corners", []):
+                    projected = project_point(
+                        float(corner["trackPosition"]["x"]),
+                        float(corner["trackPosition"]["y"]),
+                        reference,
+                    )
+                    total = float(reference.distance_along_track.iloc[-1])
+                    corner_rows.append(
+                        {
+                            "circuit_key": circuit_key,
+                            "year": year,
+                            "corner_number": int(corner["number"]),
+                            "x": float(corner["trackPosition"]["x"]),
+                            "y": float(corner["trackPosition"]["y"]),
+                            "source_track_length": float(corner["length"]),
+                            "track_position": projected["s"] / total if total else 0.0,
+                            "distance_along_track": projected["s"],
+                        }
+                    )
+                versions.append(
                     {
                         "circuit_key": circuit_key,
                         "year": year,
-                        "corner_number": int(corner["number"]),
-                        "x": float(corner["trackPosition"]["x"]),
-                        "y": float(corner["trackPosition"]["y"]),
-                        "source_track_length": float(corner["length"]),
-                        "track_position": projected["s"] / total if total else 0.0,
-                        "distance_along_track": projected["s"],
+                        "circuit_name": payload.get("circuitName"),
+                        "meeting_key": meeting_key,
+                        "rotation": payload.get("rotation"),
+                        "_raw_record_id": item["record_id"],
                     }
                 )
-            versions.append(
-                {
-                    "circuit_key": circuit_key,
-                    "year": year,
-                    "circuit_name": payload.get("circuitName"),
-                    "meeting_key": payload.get("meetingKey"),
-                    "rotation": payload.get("rotation"),
-                    "_raw_record_id": item["record_id"],
-                }
-            )
-            point_rows = reference.assign(circuit_key=circuit_key, year=year)
-            points.append(point_rows)
-            corners.extend(corner_rows)
-            meeting_key = (
-                int(payload.get("meetingKey")) if payload.get("meetingKey") is not None else None
-            )
-            if meeting_key is not None:
-                maps[meeting_key] = (reference, pd.DataFrame(corner_rows))
+                points.append(reference.assign(circuit_key=circuit_key, year=year))
+                corners.extend(corner_rows)
+                if meeting_key is not None:
+                    maps[meeting_key] = (reference, pd.DataFrame(corner_rows))
         return (
             maps,
             pd.DataFrame(versions),
@@ -778,7 +857,7 @@ class PandasTreatment:
                 speed_max=("speed", "max"),
                 average_speed=("speed", "mean"),
                 throttle_percentage=("throttle", "mean"),
-                braking_events=("brake", lambda s: int((s.fillna(0) > 0).sum())),
+                braking_events=("brake", self._count_braking_events),
             )
         result = (
             result.set_index(["session_key", "driver_number", "lap_number"])
@@ -829,6 +908,11 @@ class PandasTreatment:
             ],
         )
 
+    @staticmethod
+    def _count_braking_events(series: pd.Series) -> int:
+        active = series.fillna(0).gt(0)
+        return int((active & ~active.shift(fill_value=False)).sum())
+
     def _session_summary(
         self,
         laps: pd.DataFrame,
@@ -854,7 +938,7 @@ class PandasTreatment:
                     speed_max=("speed", "max"),
                     average_speed=("speed", "mean"),
                     throttle_percentage=("throttle", "mean"),
-                    braking_events=("brake", lambda s: int((s.fillna(0) > 0).sum())),
+                    braking_events=("brake", self._count_braking_events),
                 )
                 .reset_index()
             )
@@ -1375,38 +1459,133 @@ FRAME_SPECS: dict[str, tuple[str, list[str], list[str]]] = {
 }
 
 
+TABLE_SCOPE_COLUMNS: dict[str, str] = {
+    "core.meetings": "meeting_key",
+    "core.sessions": "session_key",
+    "core.driver_entries": "session_key",
+    "core.laps": "session_key",
+    "core.car_telemetry": "session_key",
+    "core.location_samples": "session_key",
+    "core.stints": "session_key",
+    "core.weather": "session_key",
+    "core.session_results": "session_key",
+    "core.qualifying_results": "session_key",
+    "core.championship_driver_snapshots": "session_key",
+    "core.championship_team_snapshots": "session_key",
+    "core.starting_grid": "session_key",
+    "core.position_samples": "session_key",
+    "core.interval_samples": "session_key",
+    "core.pit_stops": "session_key",
+    "core.race_control_events": "session_key",
+    "core.overtakes": "session_key",
+    "mart.driver_session_summary": "session_key",
+    "mart.driver_lap_metrics": "session_key",
+    "mart.driver_track_metrics": "session_key",
+}
+
+
 class TreatmentStore:
     def __init__(self, connection: psycopg.Connection):
         self.connection = connection
 
-    def write(self, result: TreatmentResult) -> None:
-        with self.connection.transaction():
-            for name, (table, columns, keys) in FRAME_SPECS.items():
-                frame = result.frames.get(name, pd.DataFrame())
-                self._replace(table, columns, keys, frame)
+    def write(
+        self,
+        result: TreatmentResult,
+        scope: Mapping[str, Any] | None = None,
+    ) -> None:
+        try:
+            with self.connection.transaction():
+                for name, (table, columns, keys) in FRAME_SPECS.items():
+                    frame = result.frames.get(name, pd.DataFrame())
+                    if scope is None:
+                        self._replace(table, columns, keys, frame)
+                    else:
+                        self._replace_scoped(table, columns, frame, scope)
+                with self.connection.cursor() as cursor:
+                    if scope is None:
+                        cursor.execute("""
+                            DELETE FROM mart.session_live_bounds AS b
+                            WHERE NOT EXISTS (
+                                SELECT 1 FROM core.sessions AS s WHERE s.session_key = b.session_key
+                            )
+                        """)
+                        cursor.execute("SELECT session_key FROM core.sessions ORDER BY session_key")
+                        session_keys = [key for (key,) in cursor.fetchall()]
+                    else:
+                        session_keys = sorted(scope.get("session_keys", []))
+                    for key in session_keys:
+                        refresh_live_metadata(cursor, key, invalidate_export=True)
+            # Pandas treatment often follows a SELECT on the same psycopg connection.
+            # Commit the outer transaction as well as the transaction context.
+            self.connection.commit()
+        except Exception:
+            self.connection.rollback()
+            raise
 
     def _replace(
         self, table: str, columns: list[str], keys: list[str], frame: pd.DataFrame
     ) -> None:
-        del keys  # Full rebuild makes the treated layer deterministic from RAW.
+        del keys  # Full rebuild is deterministic when no scope is provided.
         with self.connection.cursor() as cursor:
             cursor.execute(
                 sql.SQL("TRUNCATE TABLE {} CASCADE").format(sql.Identifier(*table.split(".")))
             )
-            if frame.empty:
+            self._insert(cursor, table, columns, frame)
+
+    def _replace_scoped(
+        self,
+        table: str,
+        columns: list[str],
+        frame: pd.DataFrame,
+        scope: Mapping[str, Any],
+    ) -> None:
+        with self.connection.cursor() as cursor:
+            self._delete_scope(cursor, table, scope)
+            self._insert(cursor, table, columns, frame)
+
+    def _delete_scope(self, cursor, table: str, scope: Mapping[str, Any]) -> None:
+        if table in {"core.circuit_versions", "core.track_reference_points", "core.track_corners"}:
+            pairs = list(scope.get("circuit_years", []))
+            if not pairs:
                 return
-            db_columns = [
-                "raw_record_id" if column == "_raw_record_id" else column for column in columns
-            ]
-            values = []
-            for _, row in frame.iterrows():
-                values.append(tuple(self._value(row.get(column)) for column in columns))
-            query = sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
-                sql.Identifier(*table.split(".")),
-                sql.SQL(", ").join(map(sql.Identifier, db_columns)),
-                sql.SQL(", ").join(sql.Placeholder() for _ in db_columns),
+            placeholders = sql.SQL(", ").join(sql.SQL("(%s, %s)") for _ in pairs)
+            cursor.execute(
+                sql.SQL("DELETE FROM {} WHERE (circuit_key, year) IN ({})").format(
+                    sql.Identifier(*table.split(".")), placeholders
+                ),
+                [value for pair in pairs for value in pair],
             )
-            cursor.executemany(query, values)
+            return
+
+        column = TABLE_SCOPE_COLUMNS.get(table)
+        if column == "meeting_key":
+            values = list(scope.get("meeting_keys", []))
+        elif column == "session_key":
+            values = list(scope.get("session_keys", []))
+        else:
+            return
+        if not values:
+            return
+        cursor.execute(
+            sql.SQL("DELETE FROM {} WHERE {} = ANY(%s)").format(
+                sql.Identifier(*table.split(".")), sql.Identifier(column)
+            ),
+            (values,),
+        )
+
+    def _insert(self, cursor, table: str, columns: list[str], frame: pd.DataFrame) -> None:
+        if frame.empty:
+            return
+        db_columns = [
+            "raw_record_id" if column == "_raw_record_id" else column for column in columns
+        ]
+        query = sql.SQL("COPY {} ({}) FROM STDIN").format(
+            sql.Identifier(*table.split(".")),
+            sql.SQL(", ").join(map(sql.Identifier, db_columns)),
+        )
+        with cursor.copy(query) as copy:
+            for row in frame[columns].itertuples(index=False, name=None):
+                copy.write_row(tuple(self._value(value) for value in row))
 
     @staticmethod
     def _value(value: Any) -> Any:
@@ -1423,4 +1602,8 @@ class TreatmentStore:
             return Jsonb(value)
         if hasattr(value, "item"):
             value = value.item()
+        # COPY uses PostgreSQL's text input format and integer columns reject
+        # Pandas' nullable-number representation such as ``1.0``.
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
         return value

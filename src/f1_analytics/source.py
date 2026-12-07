@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
+from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -37,6 +39,38 @@ class FetchResult:
         )
 
 
+class RequestRateLimiter:
+    """Process-local rolling-window limiter shared by concurrent workers."""
+
+    def __init__(self, max_per_second: int = 3, max_per_minute: int = 30):
+        if max_per_second < 1 or max_per_minute < 1:
+            raise ValueError("Os limites de requisição devem ser maiores que zero")
+        if max_per_second > max_per_minute:
+            raise ValueError("O limite por segundo não pode exceder o limite por minuto")
+        self.max_per_second = max_per_second
+        self.max_per_minute = max_per_minute
+        self._timestamps: deque[float] = deque()
+        self._lock = threading.Lock()
+
+    def acquire(self) -> None:
+        while True:
+            wait = 0.0
+            with self._lock:
+                now = time.monotonic()
+                while self._timestamps and self._timestamps[0] <= now - 60:
+                    self._timestamps.popleft()
+
+                if len(self._timestamps) >= self.max_per_minute:
+                    wait = max(wait, self._timestamps[0] + 60 - now)
+                recent = [timestamp for timestamp in self._timestamps if timestamp > now - 1]
+                if len(recent) >= self.max_per_second:
+                    wait = max(wait, recent[0] + 1 - now)
+                if wait <= 0:
+                    self._timestamps.append(now)
+                    return
+            time.sleep(max(wait, 0.01))
+
+
 class OpenF1Error(RuntimeError):
     """Raised when OpenF1 cannot be reached after the configured retries."""
 
@@ -48,11 +82,17 @@ class OpenF1Client:
         timeout: float = 30,
         retries: int = 2,
         backoff: float = 0.5,
+        max_requests_per_second: int = 3,
+        max_requests_per_minute: int = 30,
+        rate_limiter: RequestRateLimiter | None = None,
     ):
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.retries = retries
         self.backoff = backoff
+        self.rate_limiter = rate_limiter or RequestRateLimiter(
+            max_requests_per_second, max_requests_per_minute
+        )
 
     @staticmethod
     def build_url(base_url: str, endpoint: str, params: Mapping[str, Any] | None = None) -> str:
@@ -74,11 +114,13 @@ class OpenF1Client:
         attempts: list[FetchAttempt] = []
 
         for number in range(1, self.retries + 2):
+            self.rate_limiter.acquire()
             started = datetime.now(UTC)
             clock = time.perf_counter()
             payload = None
             status = None
             error = None
+            retry_after = 0.0
             try:
                 request = Request(url, headers={"User-Agent": "f1-analytics/0.1"})
                 with urlopen(request, timeout=self.timeout) as response:
@@ -87,6 +129,11 @@ class OpenF1Client:
             except HTTPError as exc:
                 status = exc.code
                 error = f"HTTP {exc.code}: {exc.reason}"
+                if status == 429:
+                    try:
+                        retry_after = float(exc.headers.get("Retry-After", 0))
+                    except (TypeError, ValueError):
+                        retry_after = 0.0
                 try:
                     payload = json.loads(exc.read().decode("utf-8"))
                 except (json.JSONDecodeError, UnicodeDecodeError):
@@ -107,7 +154,8 @@ class OpenF1Client:
             if status is not None and status < 400:
                 return FetchResult(endpoint, url, payload, tuple(attempts))
             if number <= self.retries and (status is None or status == 429 or status >= 500):
-                time.sleep(self.backoff * (2 ** (number - 1)))
+                delay = self.backoff * (2 ** (number - 1))
+                time.sleep(max(delay, retry_after))
                 continue
             break
 
