@@ -411,12 +411,18 @@
 
     function sync3DSize() {
       const rect = modal.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
+      if (!rect.width || !rect.height) return false;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      canvas3d.width = Math.round(rect.width * dpr);
-      canvas3d.height = Math.round(rect.height * dpr);
+      const nextW = Math.round(rect.width * dpr);
+      const nextH = Math.round(rect.height * dpr);
+      if (canvas3d.width === nextW && canvas3d.height === nextH) return false;
+      canvas3d.width = nextW;
+      canvas3d.height = nextH;
+      return true;
     }
-    const resize3D = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (modalOpen) sync3DSize(); }) : null;
+    const resize3D = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+      if (modalOpen && sync3DSize() && !running) render(performance.now(), true);
+    }) : null;
     resize3D?.observe(modal);
 
     function setCamMode(mode) {
