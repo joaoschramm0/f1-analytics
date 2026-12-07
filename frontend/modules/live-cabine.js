@@ -47,7 +47,17 @@
     let raw = 0, delay = 0, rate = 1, running = false, dead = false;
     let frame = 0, last = 0, lastTick = -Infinity;
     let labelMode = 'focus', followCam = false, modalOpen = false;
-    const vb = { x: -22, y: -22, w: 224, h: 224 };
+    const trackCenter = (() => {
+      if (!track.length) return { cx: 90, cy: 90 };
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const [x, y] of track) {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+      return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+    })();
+    const overview = {x: trackCenter.cx - 112, y: trackCenter.cy - 112, w: 224, h: 224};
+    const vb = {...overview};
     const display = () => Math.max(0, raw - delay);
 
     function relative(v) {
@@ -146,7 +156,7 @@
     const btnExpand3D = node('button', 'tool-btn lc-btn-3d', mapTools, 'Expandir 3D');
     btnExpand3D.type = 'button';
 
-    const map = svg(mapPanel, 'svg', {class:'lc-map', viewBox:'-22 -22 224 224', 'aria-label':'Circuito e posições dos carros'});
+    const map = svg(mapPanel, 'svg', {class:'lc-map', viewBox:[vb.x,vb.y,vb.w,vb.h].join(' '), 'aria-label':'Circuito e posições dos carros'});
     const ptsStr = track.map(p => p.join(',')).join(' ');
     svg(map, 'polygon', {points: ptsStr, class:'lc-track-casing'});
     svg(map, 'polygon', {points: ptsStr, class:'lc-track-asphalt'});
@@ -166,18 +176,21 @@
       { from: 0.333, to: 0.666, color: '#38bdf8' },
       { from: 0.666, to: 1.0, color: '#ffd60a' }
     ];
+    const sectorPaths = [];
     if (track.length >= 3 && fractions.length === track.length) {
       for (const sec of sectorDefs) {
-        const pts = [point(sec.from)];
+        const vertices = [];
+        const add = (f, [x, y]) => vertices.push({f, x, y});
+        add(sec.from, point(sec.from));
         for (let idx = 0; idx < track.length; idx++) {
-          if (fractions[idx] > sec.from && fractions[idx] < sec.to) pts.push(track[idx]);
+          if (fractions[idx] > sec.from && fractions[idx] < sec.to) add(fractions[idx], track[idx]);
         }
-        pts.push(point(sec.to >= 1 ? 0.9999 : sec.to));
-        svg(map, 'polyline', {
-          points: pts.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' '),
-          fill: 'none', stroke: sec.color, 'stroke-width': 1.45, opacity: 0.58,
-          'stroke-linecap': 'round', 'stroke-linejoin': 'round'
-        });
+        add(sec.to, sec.to === 1 ? track[0] : point(sec.to));
+        sectorPaths.push({color: sec.color, vertices});
+        const points = vertices.map(p => p.x + ',' + p.y).join(' ');
+        svg(map, 'polyline', {points, class:'lc-sector-edge'});
+        svg(map, 'polyline', {points, fill:'none', stroke:sec.color, 'stroke-width':1.45,
+          'stroke-linecap':'round', 'stroke-linejoin':'round'});
       }
       // Start/Finish perpendicular line at track[0]
       const p0 = track[0], p1 = track[1] || track[0];
@@ -199,7 +212,7 @@
       const [x,y] = point(f);
       svg(map,'text',{x:x+(x<88?-7:7), y:y+(y<85?-5:8), class:'lc-corner'},n);
     }
-    const wind = svg(map,'g',{transform:'translate(185 -10)', class:'lc-wind'});
+    const wind = svg(map,'g',{transform:'translate('+(vb.x+207)+' '+(vb.y+16)+')', class:'lc-wind'});
     const arrow = svg(wind,'path',{d:'M0 5V-5M-3 -2L0 -5L3 -2'});
     const windText = svg(wind,'title',{},'Vento');
     const markers = new Map();
@@ -217,6 +230,7 @@
 
     const mapFoot = node('div', 'map-foot', mapPanel);
     const secLeg = node('div', 'map-sectors-legend', mapFoot);
+    secLeg.title = 'Limites aproximados por distância';
     for (const [lbl, col] of [['S1', '#ff4942'], ['S2', '#38bdf8'], ['S3', '#ffd60a']]) {
       const sp = node('span', 'sec-leg-item', secLeg, lbl);
       sp.style.setProperty('--sec-col', col);
@@ -262,6 +276,7 @@
     });
 
     const cache = new Map();
+    const positionCache = new Map();
     const keyAt = t => Math.floor(Math.min(t,Math.max(0,duration-0.000001))/60)*60;
     function request(key) {
       if (key<0 || key>=duration || dead) return;
@@ -275,6 +290,7 @@
         if (dead || cache.get(key)!==entry) return;
         if (!data?.cars) throw new Error('Janela sem telemetria');
         entry.cars=data.cars;
+        positionCache.clear();
         if (!running) render(performance.now(),true);
       }).catch(()=>{
         if (dead || cache.get(key)!==entry) return;
@@ -295,29 +311,72 @@
       for (const [k,entry] of cache) if (Math.abs(k-key)>60) {
         clearTimeout(entry.timer);
         cache.delete(k);
+        positionCache.clear();
       }
       request(key);
       if (key+60-t<15) request(key+60);
-      if (key && t-key<5) request(key-60);
+      if (key && t-key<=6.5) request(key-60);
       return key;
     }
 
     const stamp = row => row[0];
-    function sample(id,t,key) {
-      const rows=cache.get(key)?.cars?.[id] || [];
-      const i=upper(rows,t,stamp);
-      const prev=cache.get(key-60)?.cars?.[id], next=cache.get(key+60)?.cars?.[id];
-      const left=rows[i-1] ?? prev?.[prev.length-1], right=rows[i] ?? next?.[0];
-      if (!left || t-left[0]>5 || number(left[1])==null) return null;
-      let pos=+left[1];
-      if (right && right[0]>left[0] && right[0]-left[0]<=5 && number(right[1])!=null) {
-        let step=right[1]-pos;
-        if (step < -0.5) step+=1;
-        if (step > 0.5) step-=1;
-        pos+=step*clamp((t-left[0])/(right[0]-left[0]),1);
+    function circularStep(from, to) {
+      const step = to - from;
+      if (step < -0.5) return step + 1;
+      if (step > 0.5) return step - 1;
+      return step;
+    }
+
+    // Index valid fixes once per set of loaded windows. Keep the original rows
+    // for telemetry, including rows whose GPS fix is missing or implausible.
+    function positionsFor(id) {
+      if (positionCache.has(id)) return positionCache.get(id);
+      const fixes = [];
+      for (const key of [...cache.keys()].sort((a, b) => a - b)) {
+        for (const row of cache.get(key).cars?.[id] || []) {
+          if (number(row[1]) === null || row[0] === fixes.at(-1)?.[0]) continue;
+          fixes.push(row);
+        }
       }
-      return {trackPos:(pos%1+1)%1,speed:number(left[2]),gear:number(left[3]),throttle:number(left[4]),
-        brake:number(left[5]),rpm:number(left[6]),lap:number(left[7])};
+      const positions = fixes.filter(([t, pos], i) => {
+        const before = fixes[i - 1], after = fixes[i + 1];
+        const jumpsIn = before && t - before[0] <= 1.5 && Math.abs(circularStep(before[1], pos)) > 0.08;
+        const jumpsOut = after && after[0] - t <= 1.5 && Math.abs(circularStep(pos, after[1])) > 0.08;
+        if (jumpsIn && jumpsOut) return Math.abs(circularStep(before[1], after[1])) > 0.08;
+        // Wait for a neighboring window before showing a suspicious edge fix.
+        if (jumpsIn && !after && !cache.get(keyAt(Math.min(duration, t + 1.5)))?.cars) return false;
+        if (jumpsOut && !before && !cache.get(keyAt(Math.max(0, t - 1.5)))?.cars) return false;
+        return true;
+      });
+      positionCache.set(id, positions);
+      return positions;
+    }
+
+    function trackPosition(left, right, t) {
+      if (!left) return number(right?.[1]);
+      const pos = Number(left[1]);
+      if (!right) return pos;
+      const elapsed = right[0] - left[0];
+      if (elapsed <= 0 || elapsed > 5) return pos;
+      const step = circularStep(pos, right[1]);
+      if (elapsed <= 1.5 && Math.abs(step) > 0.08) return pos;
+      return (pos + step * (t - left[0]) / elapsed + 1) % 1;
+    }
+
+    function sample(id, t, key) {
+      const rows = cache.get(key)?.cars?.[id] || [];
+      const i = upper(rows, t, stamp);
+      const prev = cache.get(key - 60)?.cars?.[id];
+      const latest = rows[i - 1] ?? prev?.at(-1);
+      if (!latest || t - latest[0] > 5) return null;
+
+      const fixes = positionsFor(id);
+      const split = upper(fixes, t, stamp);
+      const left = fixes[split - 1], right = fixes[split];
+      const posLeft = left && t - left[0] <= 5 ? left : null;
+      const posRight = right && right[0] - t <= 5 ? right : null;
+      return {trackPos: trackPosition(posLeft, posRight, t), speed: number(latest[2]), gear: number(latest[3]),
+        throttle: number(latest[4]), brake: number(latest[5]), rpm: number(latest[6]), lap: number(latest[7])};
     }
 
     function updateCockpit(state,t) {
@@ -386,24 +445,16 @@
     node('small', '3d-tip', hudBL, 'Arraste para girar · Scroll para zoom · Clique duplo reseta · Esc fecha');
 
     const cam = { yaw: -0.45, pitch: 0.92, zoom: 1.15, targetX: 0, targetY: 0, mode: 'free' };
-    const trackCenter = (() => {
-      if (!track.length) return { cx: 90, cy: 90 };
-      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-      for (const [x, y] of track) {
-        if (x < minX) minX = x; if (x > maxX) maxX = x;
-        if (y < minY) minY = y; if (y > maxY) maxY = y;
-      }
-      return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
-    })();
+    const elevation = f => Math.sin(f * Math.PI * 4) * 1.6 + Math.cos(f * Math.PI * 2) * 1.1;
     const track3D = track.map(([px, py], i) => {
       const f = fractions[i] ?? (i / Math.max(1, track.length));
       // Subtle architectural elevation curve so the 3D circuit silhouette pops cleanly
-      const z = Math.sin(f * Math.PI * 4) * 1.6 + Math.cos(f * Math.PI * 2) * 1.1;
+      const z = elevation(f);
       return { x: px - trackCenter.cx, y: py - trackCenter.cy, z, f };
     });
     const corners3D = (host.corners || []).map(([n, f]) => {
       const [px, py] = point(f);
-      const z = Math.sin(f * Math.PI * 4) * 1.6 + Math.cos(f * Math.PI * 2) * 1.1;
+      const z = elevation(f);
       return { n, x: px - trackCenter.cx, y: py - trackCenter.cy, z };
     });
     const trails = new Map();
@@ -529,7 +580,7 @@
       return { sx: w * 0.5 + rx * scale, sy: h * 0.52 + tiltY * scale, depth, scale };
     }
 
-    function draw3DScene(carPositions, t, leaderId, currentLap) {
+    function draw3DScene(carPositions, state, t, leaderId, currentLap) {
       if (!ctx3d || !canvas3d.width || !canvas3d.height) return;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const w = canvas3d.width / dpr, h = canvas3d.height / dpr;
@@ -573,20 +624,19 @@
         traceLoop(0.2, '#16161b', Math.max(2, 4.6 * cam.zoom));
 
         // Sector centerlines
-        for (const sec of sectorDefs) {
+        for (const sec of sectorPaths) {
           ctx3d.beginPath();
-          let started = false;
-          for (const pt of track3D) {
-            if (pt.f >= sec.from && pt.f <= sec.to) {
-              const p = project3D(pt.x, pt.y, pt.z + 0.5, w, h);
-              if (!started) { ctx3d.moveTo(p.sx, p.sy); started = true; } else ctx3d.lineTo(p.sx, p.sy);
-            }
-          }
+          sec.vertices.forEach(({x, y, f}, i) => {
+            const p = project3D(x - trackCenter.cx, y - trackCenter.cy, elevation(f) + 0.5, w, h);
+            if (i === 0) ctx3d.moveTo(p.sx, p.sy);
+            else ctx3d.lineTo(p.sx, p.sy);
+          });
+          ctx3d.strokeStyle = '#16161b';
+          ctx3d.lineWidth = Math.max(3, 4 * cam.zoom);
+          ctx3d.stroke();
           ctx3d.strokeStyle = sec.color;
-          ctx3d.globalAlpha = 0.65;
           ctx3d.lineWidth = Math.max(1.2, 1.5 * cam.zoom);
           ctx3d.stroke();
-          ctx3d.globalAlpha = 1;
         }
 
         // Start/Finish line
@@ -688,14 +738,14 @@
       // Sync HUD text
       hudClock.textContent = clock(t) + ' · V' + currentLap + '/' + total;
       hudPlay.textContent = running ? 'Pausar' : 'Iniciar';
-      const sA = carA?.speed != null ? Math.round(carA.speed) : dash;
-      const carB = carPositions.find(c => c.id === b);
-      const sB = carB?.speed != null ? Math.round(carB.speed) : dash;
+      const telemetryA = state[a], telemetryB = state[b];
+      const sA = telemetryA?.speed != null ? Math.round(telemetryA.speed) : dash;
+      const sB = telemetryB?.speed != null ? Math.round(telemetryB.speed) : dash;
       const dA = drivers.find(d => d.number === a), dB = drivers.find(d => d.number === b);
-      const diffV = carA?.speed != null && carB?.speed != null ? Math.round(carA.speed - carB.speed) : null;
+      const diffV = telemetryA?.speed != null && telemetryB?.speed != null ? Math.round(telemetryA.speed - telemetryB.speed) : null;
       hudDuel.textContent =
-        (dA?.acronym || a) + ' ' + sA + ' km/h (M' + (carA?.gear ?? dash) + ')  ×  ' +
-        (dB?.acronym || b) + ' ' + sB + ' km/h (M' + (carB?.gear ?? dash) + ')' +
+        (dA?.acronym || a) + ' ' + sA + ' km/h (M' + (telemetryA?.gear ?? dash) + ')  ×  ' +
+        (dB?.acronym || b) + ' ' + sB + ' km/h (M' + (telemetryB?.gear ?? dash) + ')' +
         (diffV != null ? '  ·  Δ ' + (diffV > 0 ? '+' : '') + diffV + ' km/h' : '');
     }
 
@@ -709,7 +759,15 @@
       const carPositions3D = [];
       for (const [id,g] of markers) {
         const car=sample(id,t,key);
-        if (!car) { if (g.getAttribute('visibility')!=='hidden') g.setAttribute('visibility','hidden'); continue; }
+        if (car && (tick || modalOpen)) {
+          state[id] = car;
+          lap = Math.max(lap, car.lap || 1);
+        }
+        if (car?.trackPos == null) {
+          if (g.getAttribute('visibility') !== 'hidden') g.setAttribute('visibility','hidden');
+          trails.delete(id);
+          continue;
+        }
         if (g.hasAttribute('visibility')) g.removeAttribute('visibility');
         const [x,y]=point(car.trackPos);
         g.setAttribute('transform','translate('+x.toFixed(3)+' '+y.toFixed(3)+')');
@@ -719,7 +777,7 @@
         if (modalOpen) {
           const drv = drivers.find(d => d.number === id);
           const colRaw = String(drv?.teamColour || '').replace(/^#/, '');
-          const z = Math.sin(car.trackPos * Math.PI * 4) * 1.6 + Math.cos(car.trackPos * Math.PI * 2) * 1.1;
+          const z = elevation(car.trackPos);
           carPositions3D.push({
             id, x: x - trackCenter.cx, y: y - trackCenter.cy, z,
             acro: drv?.acronym || String(id),
@@ -727,13 +785,12 @@
             speed: car.speed, gear: car.gear
           });
         }
-        if (tick) { state[id]=car; lap=Math.max(lap,car.lap || 1); }
       }
 
       // Smooth 2D Follow Cam viewBox lerp + keep wind compass anchored in corner
       const targetVb = followCam && ax != null
         ? { x: ax - 41, y: ay - 41, w: 82, h: 82 }
-        : { x: -22, y: -22, w: 224, h: 224 };
+        : overview;
       const k = force ? 1 : 0.16;
       if (Math.abs(vb.x - targetVb.x) > 0.04 || Math.abs(vb.y - targetVb.y) > 0.04 || Math.abs(vb.w - targetVb.w) > 0.04) {
         vb.x += (targetVb.x - vb.x) * k;
@@ -745,7 +802,7 @@
         wind.setAttribute('transform', 'translate(' + (vb.x + vb.w - 17 * sc).toFixed(2) + ' ' + (vb.y + 16 * sc).toFixed(2) + ') scale(' + sc.toFixed(3) + ')');
       }
 
-      if (modalOpen) draw3DScene(carPositions3D, t, leaderId, lap);
+      if (modalOpen) draw3DScene(carPositions3D, state, t, leaderId, lap);
       if (!tick) return;
       lastTick=now;
       timer.textContent=clock(t); lapRead.textContent='Volta '+lap+'/'+total;
@@ -772,6 +829,7 @@
         a=newA; b=newB;
       }
       pickA.value=a; pickB.value=b;
+      for (const id of [b, a]) if (markers.has(id)) map.append(markers.get(id));
       for (const [id,g] of markers) {
         const isA = id === a, isB = id === b;
         g.classList.toggle('lc-a', isA);
@@ -825,7 +883,7 @@
       resize3D?.disconnect();
       modal.remove();
       for (const entry of cache.values()) clearTimeout(entry.timer);
-      cache.clear(); root.remove();
+      cache.clear(); positionCache.clear(); root.remove();
       mapPanel.remove(); cockpit.remove();
     }};
   }

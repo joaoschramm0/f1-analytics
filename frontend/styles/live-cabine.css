@@ -180,7 +180,8 @@
   border-radius: 2px;
   background: var(--sec-col, var(--lc-dim));
 }
-.lc-corner { fill: var(--lc-dim); text-anchor: middle; font: 4px var(--lc-mono); }
+.lc-sector-edge { fill: none; stroke: #16161b; stroke-width: 3.4; stroke-linejoin: round; }
+.lc-corner { paint-order: stroke; stroke: #171719; stroke-width: 1.1; fill: var(--lc-dim); text-anchor: middle; font: 4px var(--lc-mono); }
 .lc-wind path { fill: none; stroke: var(--lc-dim); stroke-width: 1.4; }
 .lc-car { cursor: pointer; }
 .lc-car text {

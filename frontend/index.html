@@ -189,6 +189,7 @@ td button{font:inherit;border:0;padding:3px 6px;background:transparent;text-deco
 <div class="live-bar" id="live-global-bar" hidden aria-label="Controle global do Pit Wall Ao Vivo">
   <div class="live-bar-group">
     <span class="live-pill">AO VIVO</span>
+    <label id="live-session-field" hidden>Sessão <select id="live-session"></select></label>
     <span class="live-clock" id="live-g-clock">00:00</span>
     <button type="button" id="live-g-play">Iniciar</button>
     <select id="live-g-rate" aria-label="Velocidade da simulação"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="10">10×</option></select>
@@ -291,7 +292,7 @@ const signed = n => n == null ? '—' : (n > 0 ? '+' : '') + num(n, 3);
 const tone = n => n == null || Math.abs(n) < .0005 ? '' : n < 0 ? 'gain' : 'loss';
 function svg(parent, tag, attrs, txt){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(txt!=null)e.textContent=txt;parent.append(e);return e}
 
-const SESSION_LABELS = {'Practice 1':'TL1','Practice 2':'TL2','Practice 3':'TL3','Qualifying':'Classificação','Race':'Corrida'};
+const SESSION_LABELS = {'Practice 1':'TL1','Practice 2':'TL2','Practice 3':'TL3','Sprint Qualifying':'Classif. Sprint','Sprint Shootout':'Classif. Sprint','Sprint':'Sprint','Qualifying':'Classificação','Race':'Corrida'};
 let meetings = [], activeMeeting, meetingRevision = 0, chunksBaseUrl = '';
 let sessionsList = [], currentSessionKey = null;
 let race, fractions, strategyData = null, raceContextData = null;
@@ -677,7 +678,8 @@ async function ensureLiveMounted() {
   if (liveMounted || liveLoading || !race) return;
   liveLoading = true;
   const revision = meetingRevision;
-  const sessionKey = liveSession()?.sessionKey ?? currentSessionKey;
+  const sessionKey = Number($('live-session').value) || currentSessionKey;
+  $('live-session').disabled = true;
   const mapSlot = $('live-slot-map'), cockpitSlot = $('live-slot-cockpit');
   const pitSlot = $('live-slot-pit'), paceSlot = $('live-slot-pace');
   const alertsSlot = $('live-slot-alerts'), towerSlot = $('live-slot-tower');
@@ -727,7 +729,10 @@ async function ensureLiveMounted() {
     destroyLive();
     busy('Não foi possível carregar o Pit Wall.', () => setLiveMode(true));
   } finally {
-    if (revision === meetingRevision) liveLoading = false;
+    if (revision === meetingRevision) {
+      liveLoading = false;
+      $('live-session').disabled = false;
+    }
   }
 }
 
@@ -800,6 +805,11 @@ function switchTab(tabName) {
 }
 $('mode-history').onclick = () => setLiveMode(false);
 $('mode-live').onclick = () => setLiveMode(true);
+$('live-session').onchange = () => {
+  if (!liveMode || liveLoading) return;
+  destroyLive();
+  setLiveMode(true);
+};
 $('live-g-play').onclick = () => { liveCabineCtrl?.togglePlay?.(); if (liveSnapshot) syncGlobalLiveBar(liveSnapshot); };
 $('live-g-rate').onchange = e => liveCabineCtrl?.setRate?.(Number(e.target.value));
 $('live-g-lap').onchange = e => liveCabineCtrl?.jumpToLap?.(Number(e.target.value));
@@ -1161,14 +1171,13 @@ function updateBadge(session = {}) {
   });
 }
 function liveSession() {
-  return sessionsList.findLast(s => s.name === 'Race' || (s.type === 'Race' && s.name !== 'Sprint'))
-    || sessionsList.findLast(s => s.name === 'Sprint' || s.type === 'Sprint');
+  return sessionsList.findLast(s => s.name === 'Race') || sessionsList.findLast(s => s.name === 'Sprint' || s.isLiveEligible);
 }
 function destroyLive() {
   liveCabineCtrl?.destroy();
   liveStrategyCtrl?.destroy?.();
   for (const slot of ['map','cockpit','pit','pace','alerts','tower']) $('live-slot-' + slot).replaceChildren();
-  liveCabineCtrl = liveStrategyCtrl = liveBundle = liveMetaData = liveSnapshot = historicalPair = null;
+  liveCabineCtrl = liveStrategyCtrl = liveBundle = liveMetaData = liveSnapshot = null;
   liveMounted = liveLoading = false;
 }
 async function loadMeeting(meetingKey) {
@@ -1176,7 +1185,10 @@ async function loadMeeting(meetingKey) {
   activeMeeting = meetings.find(m => String(m.meetingKey) === String(meetingKey));
   closePicker();
   pause();
+  historicalPair = null;
   destroyLive();
+  $('live-session-field').hidden = true;
+  $('live-session').replaceChildren();
   $('mode-history').disabled = false;
   requestId++;
   sessionsList = [];
@@ -1190,6 +1202,12 @@ async function loadMeeting(meetingKey) {
     if (revision !== meetingRevision) return;
     if (!list.length) throw new Error('GP sem sessões');
     sessionsList = list;
+    const eligible = list.filter(s => s.isLiveEligible || s.name === 'Race' || s.name === 'Sprint');
+    const liveSelect = $('live-session');
+    for (const s of eligible) liveSelect.add(new Option(SESSION_LABELS[s.name] || s.name, s.sessionKey));
+    const preferred = liveSession();
+    if (preferred) liveSelect.value = String(preferred.sessionKey);
+    $('live-session-field').hidden = eligible.length < 2;
     const select = $('session');
     for (const s of list) select.add(new Option(SESSION_LABELS[s.name] || s.name, s.sessionKey));
     const initial = list.find(s => Number(s.sessionKey) === Number(activeMeeting.raceSessionKey))
@@ -1229,7 +1247,10 @@ async function start() {
     chunksBaseUrl = (config?.chunksBaseUrl || '').trim().replace(/\/+$/, '');
     const select = $('meeting');
     select.replaceChildren();
-    for (const m of meetings) select.add(new Option(meetingLabel(m), m.meetingKey));
+    for (const m of meetings) {
+      const label = [m.country || m.name || m.meetingName || m.circuitName || 'GP', m.year].filter(Boolean).join(' ');
+      select.add(new Option(label + (m.hasSprint ? ' · Sprint' : ''), m.meetingKey));
+    }
     await loadMeeting(select.value);
   } catch {
     busy('Servidor indisponível. Verifique a conexão.', start);

@@ -641,7 +641,7 @@
 
     const posArr = Array.isArray(positions) ? positions : [];
     const sessionType = ((session && (session.sessionType || session.sessionName)) || '').toLowerCase();
-    const isRaceLike = sessionType.includes('race') || sessionType.includes('sprint') || sessionType.includes('corrida');
+    const isRaceLike = ['race', 'sprint', 'corrida'].includes(sessionType);
 
     if (posArr.length === 0) {
       const msg = isRaceLike
@@ -936,7 +936,7 @@
     if (plotPoints.length < 2) {
       const note = driverRows.length > 0
         ? `${selInfo.acronym} sem série de intervalo para o carro à frente (líder ou dados insuficientes).`
-        : 'Intervalos e zona de DRS disponíveis apenas em sessões de Corrida / Sprint.';
+        : 'Sem amostras de intervalo para este piloto nesta sessão.';
       panel.appendChild(createEmptyBox(note));
       return panel;
     }
@@ -1200,6 +1200,7 @@
       const dNum = toNum(r.driver);
       if (dNum == null) continue;
       if (toNum(r.position) != null) resPosMap.set(dNum, toNum(r.position));
+      if (!byDriver.has(dNum)) byDriver.set(dNum, {driver: dNum});
       resGapMap.set(dNum, { gapRaw: r.gapRaw, gapS: toNum(r.gapS) });
     }
 
@@ -1577,7 +1578,8 @@
     }
     classPanel.appendChild(head);
 
-    if (qualifying.length > 0) {
+    const isQualifying = /qualifying|shootout/i.test(session.sessionName || session.sessionType || '');
+    if (qualifying.length > 0 || (isQualifying && results.length > 0)) {
       classPanel.appendChild(renderQualifyingTable(qualifying, results, selectedDriver, driverIndex));
     } else if (results.length > 0) {
       classPanel.appendChild(renderResultsTable(results, startingGrid, selectedDriver, driverIndex));
