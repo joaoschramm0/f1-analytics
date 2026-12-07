@@ -11,4 +11,4 @@ SELECT COALESCE(
     '[]'::json
 )
 FROM core.sessions
-WHERE meeting_key = $1
+WHERE meeting_key = coalesce($1::bigint, (SELECT meeting_key FROM latest_meeting))

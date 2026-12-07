@@ -1,6 +1,14 @@
 , session_info AS (
-    SELECT session_key, session_name, session_type, circuit_key, year
-    FROM core.sessions WHERE session_key = $1
+    SELECT s.session_key, s.session_name, s.session_type, s.meeting_key, m.meeting_name,
+        coalesce(s.circuit_key, m.circuit_key) AS circuit_key,
+        coalesce(s.year, m.year) AS year,
+        coalesce(v.circuit_name, s.circuit_short_name, m.circuit_short_name) AS circuit_name
+    FROM core.sessions s
+    LEFT JOIN core.meetings m USING (meeting_key)
+    LEFT JOIN core.circuit_versions v
+        ON v.circuit_key = coalesce(s.circuit_key, m.circuit_key)
+        AND v.year = coalesce(s.year, m.year)
+    WHERE s.session_key = $1
 ), points AS (
     SELECT p.point_index, p.x, p.y, p.track_position,
         min(p.x) OVER () AS x0, min(p.y) OVER () AS y0,
@@ -64,7 +72,18 @@ SELECT json_build_object(
     'sessionKey', session_info.session_key,
     'sessionName', session_info.session_name,
     'sessionType', session_info.session_type,
-    'circuitLength', $3::integer,
+    -- The map stores decimetres. Corner distances measure from the start line.
+    'circuitLength', coalesce(round(coalesce(
+        (SELECT max(p.distance_along_track)
+            FROM core.track_reference_points p JOIN session_info USING (circuit_key, year)),
+        (SELECT max(c.source_track_length / nullif(c.track_position, 0))
+            FROM core.track_corners c JOIN session_info USING (circuit_key, year)
+            WHERE c.track_position > 0)
+    ) / 10)::integer, 5278),
+    'circuitName', session_info.circuit_name,
+    'meetingName', session_info.meeting_name,
+    'meetingKey', session_info.meeting_key,
+    'year', session_info.year,
     'track', trace.track,
     'fractions', trace.fractions,
     'corners', corners.values,

@@ -14,4 +14,7 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
 fi
 export FRONTEND_DIR="$PWD/frontend"
 export LISTEN_ADDR="${LISTEN_ADDR:-127.0.0.1:8765}"
+if [[ ! -v CHUNKS_DIR && -d "$PWD/data/r2-export" ]]; then
+  export CHUNKS_DIR="$PWD/data/r2-export"
+fi
 exec go -C server run .

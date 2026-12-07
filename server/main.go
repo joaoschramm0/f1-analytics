@@ -19,12 +19,15 @@ import (
 )
 
 const (
-	meetingKey        = 1279
-	defaultSessionKey = 11234
-	circuitLength     = 5278
-	databaseTimeout   = 15 * time.Second
-	defaultListen     = "127.0.0.1:8080"
+	databaseTimeout = 15 * time.Second
+	defaultListen   = "127.0.0.1:8080"
 )
+
+//go:embed catalog.sql
+var catalogSQL string
+
+//go:embed meetings.sql
+var meetingsSQL string
 
 //go:embed sessions.sql
 var sessionsSQL string
@@ -45,7 +48,10 @@ var strategySQL string
 var raceContextSQL string
 
 type api struct {
-	db *pgxpool.Pool
+	db             *pgxpool.Pool
+	chunks         chunkStore
+	lapQueries     string
+	liveClockQuery string
 }
 
 func main() {
@@ -79,16 +85,15 @@ func run() error {
 		return errors.New("não foi possível conectar ao PostgreSQL")
 	}
 
-	handlers := api{db: db}
+	handlers := api{
+		db:     db,
+		chunks: newChunkStore(os.Getenv("CHUNKS_DIR"), os.Getenv("R2_PUBLIC_URL")),
+	}
+	if err := handlers.prepareQueries(ctx); err != nil {
+		return fmt.Errorf("não foi possível verificar o esquema PostgreSQL: %w", err)
+	}
 	router := http.NewServeMux()
-	router.HandleFunc("GET /api/v1/sessions", handlers.sessions)
-	router.HandleFunc("GET /api/v1/session", handlers.session)
-	router.HandleFunc("GET /api/v1/telemetry", handlers.telemetry)
-	router.HandleFunc("GET /api/v1/strategy", handlers.strategy)
-	router.HandleFunc("GET /api/v1/race-context", handlers.raceContext)
-	router.HandleFunc("GET /api/v1/live/meta", handlers.liveMeta)
-	router.HandleFunc("GET /api/v1/live/window", handlers.liveWindow)
-	router.HandleFunc("GET /api/v1/live/stream", handlers.liveStream)
+	handlers.registerRoutes(router)
 
 	frontendDir := filepath.Dir(index)
 	router.HandleFunc("GET /portraits/2026/{file}", serveStaticDir(filepath.Join(frontendDir, "portraits", "2026"), ".webp"))
@@ -111,6 +116,19 @@ func run() error {
 	}
 	log.Printf("F1 Analytics disponível em %s", addr)
 	return server.ListenAndServe()
+}
+
+func (a api) registerRoutes(router *http.ServeMux) {
+	router.HandleFunc("GET /api/v1/config", a.chunks.config)
+	router.HandleFunc("GET /api/v1/meetings", a.meetings)
+	router.HandleFunc("GET /api/v1/sessions", a.sessions)
+	router.HandleFunc("GET /api/v1/session", a.session)
+	router.HandleFunc("GET /api/v1/telemetry", a.telemetry)
+	router.HandleFunc("GET /api/v1/strategy", a.strategy)
+	router.HandleFunc("GET /api/v1/race-context", a.raceContext)
+	router.HandleFunc("GET /api/v1/live/meta", a.liveMeta)
+	router.HandleFunc("GET /api/v1/live/window", a.liveWindow)
+	router.HandleFunc("GET /api/v1/live/stream", a.liveStream)
 }
 
 func serveStaticDir(dir, ext string) http.HandlerFunc {
@@ -143,40 +161,80 @@ func frontendIndex() (string, error) {
 	return index, nil
 }
 
-func (a api) sessions(w http.ResponseWriter, r *http.Request) {
-	a.query(w, r, "Sessões indisponíveis.", sessionsSQL, meetingKey)
-}
-
-func (a api) session(w http.ResponseWriter, r *http.Request) {
-	sk, ok := sessionKeyParam(w, r)
+func (a api) meetings(w http.ResponseWriter, r *http.Request) {
+	query, ok := requestQuery(w, r)
 	if !ok {
 		return
 	}
-	a.query(w, r, "Sessão indisponível.", lapsSQL+sessionSQL, sk, nil, circuitLength)
+	var year *int32
+	if values := query["year"]; len(values) > 0 {
+		number, ok := positiveInteger(values, 32)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "Informe year como inteiro positivo.")
+			return
+		}
+		value := int32(number)
+		year = &value
+	}
+	a.query(w, r, "GPs indisponíveis.", catalogSQL+meetingsSQL, year)
+}
+
+func (a api) sessions(w http.ResponseWriter, r *http.Request) {
+	query, ok := requestQuery(w, r)
+	if !ok {
+		return
+	}
+	var meeting *int64
+	if values := query["meeting_key"]; len(values) > 0 {
+		number, ok := positiveInteger(values, 64)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "Informe meeting_key como inteiro positivo.")
+			return
+		}
+		meeting = &number
+	}
+	a.query(w, r, "Sessões indisponíveis.", catalogSQL+sessionsSQL, meeting)
+}
+
+func (a api) session(w http.ResponseWriter, r *http.Request) {
+	query, ok := requestQuery(w, r)
+	if !ok {
+		return
+	}
+	sk, ok := a.sessionKeyParam(w, r, query)
+	if !ok {
+		return
+	}
+	a.query(w, r, "Sessão indisponível.", a.lapQueries+sessionSQL, sk, nil)
 }
 
 func (a api) telemetry(w http.ResponseWriter, r *http.Request) {
-	query, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "Parâmetros inválidos.")
+	query, ok := requestQuery(w, r)
+	if !ok {
 		return
 	}
-	sk, skOK := optionalPositiveInteger(query["session_key"], defaultSessionKey)
-	if !skOK {
-		writeError(w, http.StatusBadRequest, "Informe session_key como inteiro positivo.")
-		return
-	}
-	driver, driverOK := positiveInteger(query["driver"])
-	lap, lapOK := positiveInteger(query["lap"])
+	driver, driverOK := positiveInteger(query["driver"], 32)
+	lap, lapOK := positiveInteger(query["lap"], 32)
 	if !driverOK || !lapOK {
 		writeError(w, http.StatusBadRequest, "Informe driver e lap como inteiros positivos.")
 		return
 	}
-	a.query(w, r, "Telemetria indisponível para este piloto e volta.", lapsSQL+telemetrySQL, sk, driver, lap)
+	sk, ok := a.sessionKeyParam(w, r, query)
+	if !ok {
+		return
+	}
+	if a.chunks.serve(w, r, fmt.Sprintf("telemetry/%d/%d_%d.json.gz", sk, driver, lap)) {
+		return
+	}
+	a.query(w, r, "Telemetria indisponível para este piloto e volta.", a.lapQueries+telemetrySQL, sk, int32(driver), int32(lap))
 }
 
 func (a api) strategy(w http.ResponseWriter, r *http.Request) {
-	sk, ok := sessionKeyParam(w, r)
+	query, ok := requestQuery(w, r)
+	if !ok {
+		return
+	}
+	sk, ok := a.sessionKeyParam(w, r, query)
 	if !ok {
 		return
 	}
@@ -184,40 +242,51 @@ func (a api) strategy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a api) raceContext(w http.ResponseWriter, r *http.Request) {
-	sk, ok := sessionKeyParam(w, r)
+	query, ok := requestQuery(w, r)
+	if !ok {
+		return
+	}
+	sk, ok := a.sessionKeyParam(w, r, query)
 	if !ok {
 		return
 	}
 	a.query(w, r, "Contexto indisponível para esta sessão.", raceContextSQL, sk)
 }
 
-func sessionKeyParam(w http.ResponseWriter, r *http.Request) (int32, bool) {
+func requestQuery(w http.ResponseWriter, r *http.Request) (url.Values, bool) {
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "Parâmetros inválidos.")
-		return 0, false
+		return nil, false
 	}
-	sk, ok := optionalPositiveInteger(query["session_key"], defaultSessionKey)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "Informe session_key como inteiro positivo.")
-		return 0, false
-	}
-	return sk, true
+	return query, true
 }
 
-func optionalPositiveInteger(values []string, fallback int32) (int32, bool) {
-	if len(values) == 0 {
-		return fallback, true
+func (a api) sessionKeyParam(w http.ResponseWriter, r *http.Request, query url.Values) (int64, bool) {
+	if values := query["session_key"]; len(values) > 0 {
+		sk, ok := positiveInteger(values, 64)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "Informe session_key como inteiro positivo.")
+		}
+		return sk, ok
 	}
-	return positiveInteger(values)
+
+	ctx, cancel := context.WithTimeout(r.Context(), databaseTimeout)
+	defer cancel()
+	var sk int64
+	err := a.db.QueryRow(ctx, catalogSQL+"SELECT main_session_key FROM latest_meeting").Scan(&sk)
+	if err != nil {
+		writeQueryError(w, r, err, "Sessão indisponível.")
+	}
+	return sk, err == nil
 }
 
-func positiveInteger(values []string) (int32, bool) {
+func positiveInteger(values []string, bitSize int) (int64, bool) {
 	if len(values) != 1 {
 		return 0, false
 	}
-	number, err := strconv.ParseInt(values[0], 10, 32)
-	return int32(number), err == nil && number > 0
+	number, err := strconv.ParseInt(values[0], 10, bitSize)
+	return number, err == nil && number > 0
 }
 
 func (a api) query(w http.ResponseWriter, r *http.Request, unavailable, sql string, args ...any) {
@@ -225,16 +294,21 @@ func (a api) query(w http.ResponseWriter, r *http.Request, unavailable, sql stri
 	defer cancel()
 	var result json.RawMessage
 	err := a.db.QueryRow(ctx, sql, args...).Scan(&result)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		writeError(w, http.StatusNotFound, unavailable)
-	case err != nil:
-		log.Printf("%s: %v", r.URL.Path, err)
-		writeError(w, http.StatusInternalServerError, "Não foi possível consultar os dados.")
-	default:
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		_, _ = w.Write(result)
+	if err != nil {
+		writeQueryError(w, r, err, unavailable)
+		return
 	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_, _ = w.Write(result)
+}
+
+func writeQueryError(w http.ResponseWriter, r *http.Request, err error, unavailable string) {
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, unavailable)
+		return
+	}
+	log.Printf("%s: %v", r.URL.Path, err)
+	writeError(w, http.StatusInternalServerError, "Não foi possível consultar os dados.")
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -12,8 +11,6 @@ import (
 	"sort"
 	"strconv"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -51,22 +48,32 @@ type liveTick struct {
 }
 
 func (a api) liveMeta(w http.ResponseWriter, r *http.Request) {
-	sk, ok := sessionKeyParam(w, r)
+	query, ok := requestQuery(w, r)
+	if !ok {
+		return
+	}
+	sk, ok := a.sessionKeyParam(w, r, query)
 	if ok {
-		a.query(w, r, "Sessão indisponível.", liveClockSQL+liveMetaSQL, sk)
+		a.query(w, r, "Sessão indisponível.", a.liveClockQuery+liveMetaSQL, sk)
 	}
 }
 
 func (a api) liveWindow(w http.ResponseWriter, r *http.Request) {
-	sk, ok := sessionKeyParam(w, r)
+	query, ok := requestQuery(w, r)
 	if !ok {
 		return
 	}
-	query := r.URL.Query()
 	from, fromOK := liveNumber(query["from"], -1)
 	to, toOK := liveNumber(query["to"], -1)
 	if !fromOK || !toOK || from < 0 || to <= from || to-from > liveWindowLimit {
 		writeError(w, http.StatusBadRequest, "Informe from e to com 0 ≤ from < to e intervalo de até 180 segundos.")
+		return
+	}
+	sk, ok := a.sessionKeyParam(w, r, query)
+	if !ok {
+		return
+	}
+	if path, eligible := liveChunkPath(sk, from, to); eligible && a.chunks.serve(w, r, path) {
 		return
 	}
 	clock, ok := a.readLiveClock(w, r, sk)
@@ -84,15 +91,18 @@ func (a api) liveWindow(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a api) liveStream(w http.ResponseWriter, r *http.Request) {
-	sk, ok := sessionKeyParam(w, r)
+	query, ok := requestQuery(w, r)
 	if !ok {
 		return
 	}
-	query := r.URL.Query()
 	from, fromOK := liveNumber(query["from"], 0)
 	rate, rateOK := liveNumber(query["rate"], 1)
 	if !fromOK || !rateOK || from < 0 || rate <= 0 {
 		writeError(w, http.StatusBadRequest, "Informe from não negativo e rate positivo.")
+		return
+	}
+	sk, ok := a.sessionKeyParam(w, r, query)
+	if !ok {
 		return
 	}
 	clock, ok := a.readLiveClock(w, r, sk)
@@ -163,24 +173,20 @@ func (a api) liveStream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (a api) readLiveClock(w http.ResponseWriter, r *http.Request, sk int32) (liveClock, bool) {
+func (a api) readLiveClock(w http.ResponseWriter, r *http.Request, sk int64) (liveClock, bool) {
 	ctx, cancel := context.WithTimeout(r.Context(), databaseTimeout)
 	defer cancel()
 	var clock liveClock
-	err := a.db.QueryRow(ctx, liveClockSQL+`
+	err := a.db.QueryRow(ctx, a.liveClockQuery+`
 		SELECT t_start, coalesce(extract(epoch FROM t_end - t_start), 0)::double precision
 		FROM live_clock`, sk).Scan(&clock.start, &clock.duration)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		writeError(w, http.StatusNotFound, "Sessão indisponível.")
-	case err != nil:
-		log.Printf("%s: %v", r.URL.Path, err)
-		writeError(w, http.StatusInternalServerError, "Não foi possível consultar os dados.")
+	if err != nil {
+		writeQueryError(w, r, err, "Sessão indisponível.")
 	}
 	return clock, err == nil
 }
 
-func (a api) liveCars(ctx context.Context, sk int32, clock liveClock, from, to float64) (map[string][]liveSample, error) {
+func (a api) liveCars(ctx context.Context, sk int64, clock liveClock, from, to float64) (map[string][]liveSample, error) {
 	cars := make(map[string][]liveSample)
 	if clock.start == nil || from > clock.duration {
 		return cars, nil
