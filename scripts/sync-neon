@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${NEON_DATABASE_URL:?Configure NEON_DATABASE_URL antes de executar.}"
+if [[ ! $NEON_DATABASE_URL =~ ^postgres(ql)?://[^/]+@[^:/?]+\.neon\.tech(:[0-9]+)?/ ]]; then
+  echo 'NEON_DATABASE_URL precisa apontar para um endpoint PostgreSQL do Neon.' >&2
+  exit 1
+fi
+
+repo_dir=$(cd -- "$(dirname -- "$0")/.." && pwd)
+source_dsn="postgresql://postgres:postgres@127.0.0.1:${POSTGRES_PORT:-55432}/f1_analytics?sslmode=disable"
+
+# Same allowlist as LIGHT_TABLES in src/f1_analytics/prune.py.
+light_tables=(
+  raw.ingestion_runs
+  core.meetings
+  core.sessions
+  core.driver_entries
+  core.circuit_versions
+  core.track_reference_points
+  core.track_corners
+  core.laps
+  core.stints
+  core.weather
+  core.session_results
+  core.qualifying_results
+  core.championship_driver_snapshots
+  core.championship_team_snapshots
+  core.starting_grid
+  core.position_samples
+  core.interval_samples
+  core.pit_stops
+  core.race_control_events
+  core.overtakes
+  mart.driver_session_summary
+  mart.driver_lap_metrics
+  mart.session_live_bounds
+)
+dump_args=()
+for table in "${light_tables[@]}"; do
+  dump_args+=(--table="$table")
+done
+
+dump_file=$(mktemp)
+trap 'unlink -- "$dump_file"' EXIT
+pg_dump --no-password --dbname="$source_dsn" --data-only --no-owner --no-privileges \
+  --strict-names "${dump_args[@]}" --file="$dump_file"
+
+light_list=$(IFS=,; printf '%s' "${light_tables[*]}")
+PGCONNECT_TIMEOUT="${PGCONNECT_TIMEOUT:-15}" psql --no-psqlrc --no-password --quiet \
+  --dbname="$NEON_DATABASE_URL" --set=ON_ERROR_STOP=1 --single-transaction \
+  --command="SELECT pg_advisory_xact_lock(hashtext('f1-analytics/sync-neon'))" \
+  --file="$repo_dir/database/schema.sql" \
+  --file=<(cat <<SQL
+LOCK TABLE core.car_telemetry, core.location_samples, mart.driver_track_metrics,
+  raw.api_responses, raw.api_records, raw.response_records IN SHARE MODE;
+
+DO \$\$
+BEGIN
+    IF EXISTS (SELECT FROM core.car_telemetry)
+       OR EXISTS (SELECT FROM core.location_samples)
+       OR EXISTS (SELECT FROM mart.driver_track_metrics)
+       OR EXISTS (SELECT FROM raw.api_responses)
+       OR EXISTS (SELECT FROM raw.api_records)
+       OR EXISTS (SELECT FROM raw.response_records) THEN
+        RAISE EXCEPTION 'O destino contém dados pesados. A sincronização foi revertida.';
+    END IF;
+END
+\$\$;
+
+-- These empty tables reference raw.ingestion_runs directly or through a foreign key.
+TRUNCATE TABLE $light_list, raw.api_responses, raw.response_records;
+SQL
+) \
+  --file="$dump_file"
+
+echo 'Sincronização concluída: 23 tabelas leves carregadas no Neon.'

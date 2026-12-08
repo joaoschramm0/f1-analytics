@@ -9,7 +9,8 @@ import os
 import re
 import shutil
 from collections.abc import Iterator
-from fcntl import LOCK_EX, flock
+from concurrent.futures import ThreadPoolExecutor
+from fcntl import LOCK_EX, LOCK_SH, flock
 from itertools import groupby
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -22,6 +23,7 @@ from .raw_archive import chunks_dir, saved_archives
 from .session_types import session_kind
 
 CATEGORIES = ("live", "telemetry", "raw")
+SITE_CATEGORIES = ("live", "telemetry")
 RAW_BATCH_SIZE = 25_000
 R2_SETTINGS = ("R2_ENDPOINT_URL", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")
 
@@ -203,12 +205,13 @@ def _write_raw_batch(writer, schema, batch, arrow) -> None:
     writer.write_table(arrow.Table.from_arrays(arrays, schema=schema))
 
 
-def _r2_client():
+def _r2_client(workers: int = 1):
     missing = [name for name in R2_SETTINGS if not os.getenv(name)]
     if missing:
         raise ValueError("Variáveis R2 ausentes: " + ", ".join(missing))
     try:
         import boto3
+        from botocore.config import Config
     except ImportError as exc:
         raise ValueError("Instale f1-analytics[export] para enviar ao R2.") from exc
     endpoint, bucket, access_key, secret = (os.environ[name] for name in R2_SETTINGS)
@@ -218,13 +221,18 @@ def _r2_client():
         aws_access_key_id=access_key,
         aws_secret_access_key=secret,
         region_name="auto",
+        config=Config(max_pool_connections=max(10, workers)),
     )
     return client, bucket
 
 
 def _upload(client, bucket: str, stage: Path, relative: Path) -> None:
     if relative.suffix == ".gz":
-        headers = {"ContentType": "application/json", "ContentEncoding": "gzip"}
+        headers = {
+            "ContentType": "application/json",
+            "ContentEncoding": "gzip",
+            "CacheControl": "public, max-age=31536000, immutable",
+        }
     elif relative.suffix == ".parquet":
         headers = {"ContentType": "application/vnd.apache.parquet"}
     else:
@@ -247,6 +255,80 @@ def file_entry(root: Path, path: Path) -> dict:
         return {
             "bytes": os.fstat(file.fileno()).st_size,
             "sha256": hashlib.file_digest(file, "sha256").hexdigest(),
+        }
+
+
+def _chunk_inventory(root: Path, categories: tuple[str, ...], verify_manifest: bool) -> dict:
+    inventory = {}
+    for category in dict.fromkeys(categories):
+        pattern = "*.parquet" if category == "raw" else "*.json.gz"
+        for path in sorted((root / category).rglob(pattern)):
+            if not path.is_file():
+                continue
+            relative = path.relative_to(root)
+            if not path.resolve().is_relative_to(root / category) or (root / category).is_symlink():
+                raise ValueError(f"Arquivo fora do diretório da categoria: {relative}")
+            inventory[relative.as_posix()] = (
+                file_entry(root, relative) if verify_manifest else {"bytes": path.stat().st_size}
+            )
+    if verify_manifest:
+        manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+        if not isinstance(manifest.get("artifacts"), dict):
+            raise ValueError("O manifesto precisa conter o inventário de hashes e tamanhos.")
+        expected = {
+            key: entry
+            for key, entry in manifest["artifacts"].items()
+            if key.partition("/")[0] in categories
+        }
+        for key in sorted(inventory.keys() | expected.keys()):
+            if inventory.get(key) != expected.get(key):
+                raise ValueError(f"Arquivo divergente do manifesto: {key}")
+    return inventory
+
+
+def upload_chunks(
+    out_dir: Path,
+    *,
+    categories: tuple[str, ...] = SITE_CATEGORIES,
+    workers: int = 16,
+    force: bool = False,
+    verify_manifest: bool = False,
+) -> dict:
+    if not categories or set(categories) - set(CATEGORIES):
+        raise ValueError("Informe categorias válidas: live, telemetry, raw.")
+    if workers < 1:
+        raise ValueError("workers deve ser um inteiro positivo.")
+
+    root = Path(out_dir).resolve()
+    with (root / ".manifest.lock").open("a") as lock:
+        flock(lock, LOCK_SH)
+        inventory = _chunk_inventory(root, categories, verify_manifest)
+        if not inventory:
+            raise ValueError("Nenhum chunk encontrado nas categorias selecionadas.")
+
+        client, bucket = _r2_client(workers)
+        existing = {}
+        if not force:
+            paginator = client.get_paginator("list_objects_v2")
+            for category in dict.fromkeys(categories):
+                for page in paginator.paginate(Bucket=bucket, Prefix=f"{category}/"):
+                    existing.update((obj["Key"], obj["Size"]) for obj in page.get("Contents", []))
+        pending = [key for key, entry in inventory.items() if existing.get(key) != entry["bytes"]]
+
+        def send(key: str) -> None:
+            _upload(client, bucket, root, Path(key))
+
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            for _ in executor.map(send, pending):
+                pass
+        return {
+            "bucket": bucket,
+            "categories": list(dict.fromkeys(categories)),
+            "files": len(inventory),
+            "bytes": sum(entry["bytes"] for entry in inventory.values()),
+            "uploaded_files": len(pending),
+            "uploaded_bytes": sum(inventory[key]["bytes"] for key in pending),
+            "skipped_files": len(inventory) - len(pending),
         }
 
 

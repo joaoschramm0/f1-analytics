@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -137,8 +138,24 @@ func poolConfig(databaseURL string) (*pgxpool.Config, error) {
 	config.MaxConnLifetime = 30 * time.Minute
 	config.MaxConnLifetimeJitter = 5 * time.Minute
 	config.HealthCheckPeriod = 30 * time.Second
-	if _, configured := config.ConnConfig.RuntimeParams["default_transaction_read_only"]; !configured {
-		config.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
+	params := config.ConnConfig.RuntimeParams
+	readOnly, configured := params["default_transaction_read_only"]
+	if !configured {
+		readOnly = "on"
+	}
+	if strings.HasSuffix(strings.ToLower(config.ConnConfig.Host), ".neon.tech") {
+		// Neon forwards this setting through options, including on pooled endpoints.
+		if strings.ContainsAny(readOnly, " \t\r\n\v\f\\") {
+			return nil, errors.New("default_transaction_read_only inválido")
+		}
+		option := "-c default_transaction_read_only=" + readOnly
+		if existing := params["options"]; existing != "" {
+			option = existing + " " + option
+		}
+		params["options"] = option
+		delete(params, "default_transaction_read_only")
+	} else {
+		params["default_transaction_read_only"] = readOnly
 	}
 	return config, nil
 }

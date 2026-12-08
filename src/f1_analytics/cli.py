@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .exporter import export_chunks
+from .exporter import CATEGORIES, SITE_CATEGORIES, export_chunks, upload_chunks
 from .pipeline import IngestionPipeline, RequestSpec
 from .prune import prune_heavy
 from .raw_store import RawStore
@@ -250,6 +250,20 @@ def prune(args) -> None:
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
 
+def upload(args) -> None:
+    try:
+        report = upload_chunks(
+            args.out_dir,
+            categories=tuple(args.categories),
+            workers=args.workers,
+            force=args.force,
+            verify_manifest=args.verify_manifest,
+        )
+    except (ValueError, OSError) as exc:
+        raise SystemExit(str(exc)) from exc
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+
+
 def _add_scope_arguments(parser, include_session: bool = False) -> None:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--year", type=int, help="Filtrar a temporada")
@@ -316,6 +330,18 @@ def main() -> None:
     )
     chunks.add_argument("--upload-r2", action="store_true")
     chunks.set_defaults(function=export)
+
+    send = subparsers.add_parser("upload-chunks", help="Upload existing chunks to R2")
+    send.add_argument("--out-dir", type=Path, default=Path("data/r2-export"))
+    send.add_argument("--categories", nargs="+", choices=CATEGORIES, default=SITE_CATEGORIES)
+    send.add_argument("--workers", type=int, default=16)
+    send.add_argument(
+        "--force", action="store_true", help="Upload even when the object size matches"
+    )
+    send.add_argument(
+        "--verify-manifest", action="store_true", help="Check local sizes and hashes before upload"
+    )
+    send.set_defaults(function=upload)
 
     cleanup = subparsers.add_parser(
         "prune-heavy", help="Verify exports and preview heavy row cleanup"

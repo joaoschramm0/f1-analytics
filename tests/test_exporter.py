@@ -15,6 +15,8 @@ from f1_analytics.exporter import (
     _write_gzip,
     _write_raw_batch,
     export_chunks,
+    file_entry,
+    upload_chunks,
 )
 
 
@@ -117,7 +119,11 @@ def test_r2_headers_and_required_configuration(monkeypatch, tmp_path):
             str(tmp_path / "live/11234/w_0.json.gz"),
             "test-bucket",
             "live/11234/w_0.json.gz",
-            {"ContentType": "application/json", "ContentEncoding": "gzip"},
+            {
+                "ContentType": "application/json",
+                "ContentEncoding": "gzip",
+                "CacheControl": "public, max-age=31536000, immutable",
+            },
         ),
         (
             str(tmp_path / "raw/2026/1279/laps.parquet"),
@@ -132,6 +138,68 @@ def test_r2_headers_and_required_configuration(monkeypatch, tmp_path):
             {"ContentType": "application/json"},
         ),
     ]
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_upload_defaults_to_site_chunks_and_skips_matching_sizes(monkeypatch, tmp_path, force):
+    unchanged = "live/10/w_0.json.gz"
+    resized = "live/10/w_60.json.gz"
+    missing = "telemetry/10/44_1.json.gz"
+    raw = "raw/2026/1279/laps.parquet"
+    for key in (unchanged, resized, missing, raw):
+        path = tmp_path / key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"chunk")
+    uploaded = []
+    listed = []
+
+    class Client:
+        def get_paginator(self, operation):
+            assert operation == "list_objects_v2"
+            return self
+
+        def paginate(self, *, Bucket, Prefix):
+            assert Bucket == "test-bucket"
+            listed.append(Prefix)
+            if Prefix == "live/":
+                yield {"Contents": [{"Key": resized, "Size": 2}]}
+                yield {"Contents": [{"Key": unchanged, "Size": 5}]}
+            else:
+                yield {}
+
+        def upload_file(self, path, bucket, key, **options):
+            assert Path(path) == tmp_path / key
+            assert bucket == "test-bucket"
+            uploaded.append(key)
+
+    def connect(workers):
+        assert workers == 2
+        return Client(), "test-bucket"
+
+    monkeypatch.setattr("f1_analytics.exporter._r2_client", connect)
+    report = upload_chunks(tmp_path, workers=2, force=force)
+    assert listed == ([] if force else ["live/", "telemetry/"])
+    assert sorted(uploaded) == ([unchanged, resized, missing] if force else [resized, missing])
+    assert report["files"] == 3
+    assert report["uploaded_files"] == len(uploaded)
+    assert report["uploaded_bytes"] == 5 * len(uploaded)
+    assert report["skipped_files"] == 3 - len(uploaded)
+
+
+def test_upload_rejects_same_size_local_change_before_connecting(monkeypatch, tmp_path):
+    key = Path("live/10/w_0.json.gz")
+    path = tmp_path / key
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"old")
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"artifacts": {key.as_posix(): file_entry(tmp_path, key)}})
+    )
+    path.write_bytes(b"new")
+    monkeypatch.setattr(
+        "f1_analytics.exporter._r2_client", lambda workers: pytest.fail("Connected to R2")
+    )
+    with pytest.raises(ValueError, match="Arquivo divergente do manifesto"):
+        upload_chunks(tmp_path, verify_manifest=True)
 
 
 @pytest.mark.parametrize(
