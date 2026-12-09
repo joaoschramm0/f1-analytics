@@ -1,8 +1,10 @@
 **
+!go.mod
+!go.sum
 !server/
-!server/*.go
-!server/*.sql
-!server/go.mod
-!server/go.sum
+!server/main.go
+!server/app/
+!server/app/*.go
+!server/app/*.sql
 !frontend/
 !frontend/**

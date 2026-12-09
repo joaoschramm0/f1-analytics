@@ -1,9 +1,10 @@
 FROM golang:1.25-alpine AS build
 WORKDIR /src
-COPY server/go.mod server/go.sum ./
+COPY go.mod go.sum ./
 RUN go mod download
-COPY server/*.go server/*.sql ./
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/f1-analytics .
+COPY server/main.go server/main.go
+COPY server/app/ server/app/
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/f1-analytics ./server
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates

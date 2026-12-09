@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-const healthTimeout = 2 * time.Second
+const healthTimeout = 5 * time.Second
 
 func (a api) health(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), healthTimeout)

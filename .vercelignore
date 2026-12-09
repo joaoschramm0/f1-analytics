@@ -1,0 +1,15 @@
+.git
+.venv
+data
+docs
+scripts
+src
+tests
+tmp
+.agents
+HANDOFF.md
+CONTEXT.md
+.pytest_cache
+.ruff_cache
+.env
+*.log

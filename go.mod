@@ -1,4 +1,4 @@
-module f1-analytics/server
+module f1-analytics
 
 go 1.25.0
 
