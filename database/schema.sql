@@ -91,6 +91,8 @@ CREATE TABLE IF NOT EXISTS raw.response_records (
     record_id BIGINT NOT NULL REFERENCES raw.api_records(record_id),
     PRIMARY KEY (response_id, record_id)
 );
+CREATE INDEX IF NOT EXISTS response_records_record_id_idx
+    ON raw.response_records (record_id);
 
 CREATE TABLE IF NOT EXISTS core.meetings (
     meeting_key BIGINT PRIMARY KEY,

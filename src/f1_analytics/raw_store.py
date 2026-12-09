@@ -445,11 +445,28 @@ class RawStore:
         self._merge_archives(grouped, keys)
         return grouped
 
-    def _merge_archives(self, grouped, session_keys):
+    def circuit_lap_records(self, session_key: int) -> dict[str, list[dict[str, Any]]]:
+        """Read lap timing and GPS without materializing unrelated telemetry."""
+        grouped = {
+            endpoint: self.records(endpoint=endpoint, session_keys=[session_key])
+            for endpoint in ("laps", "location")
+        }
+        self._merge_archives(grouped, [session_key], endpoints=set(grouped))
+        return grouped
+
+    def _merge_archives(self, grouped, session_keys, endpoints=None):
         if session_keys:
             with self.connection.cursor() as cursor:
                 archives = saved_archives(cursor, session_keys, latest=True)
-            merged_records(grouped, archives, self.chunks_dir)
+            merged_records(
+                grouped,
+                [
+                    (name, archive)
+                    for name, archive in archives
+                    if endpoints is None or name in endpoints
+                ],
+                self.chunks_dir,
+            )
 
     def records_for_session(
         self, meeting_key: int, session_key: int, latest: bool = True

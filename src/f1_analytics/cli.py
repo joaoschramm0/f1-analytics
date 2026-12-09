@@ -12,7 +12,13 @@ from .pipeline import IngestionPipeline, RequestSpec
 from .prune import prune_heavy
 from .raw_store import RawStore
 from .source import FetchAttempt, FetchResult, OpenF1Client
-from .transform import PandasTreatment, TreatmentStore
+from .transform import (
+    PandasTreatment,
+    TreatmentStore,
+    circuit_map_from_records,
+    circuit_session_order,
+    has_circuit_map,
+)
 from .validation import PipelineValidator
 
 DEFAULT_DSN = os.getenv(
@@ -152,6 +158,31 @@ def _treatment_scope(result, meeting_keys: list[int]) -> dict[str, Any]:
     }
 
 
+def _meeting_circuit_fallback(store: RawStore, meeting_key: int) -> dict | None:
+    meetings = store.records(endpoint="meetings", meeting_key=meeting_key)
+    if not meetings:
+        return None
+    meeting = meetings[0]["payload"]
+    if meeting.get("circuit_key") is None or meeting.get("year") is None:
+        return None
+    maps = store.records(
+        endpoint="circuit_info",
+        circuit_keys=[int(meeting["circuit_key"])],
+        include_request_params=True,
+    )
+    if has_circuit_map(maps, meeting):
+        return None
+
+    sessions = store.records(endpoint="sessions", meeting_key=meeting_key)
+    candidates = (item["payload"] for item in sessions if item["payload"].get("session_key"))
+    for session in sorted(candidates, key=circuit_session_order):
+        inputs = store.circuit_lap_records(int(session["session_key"]))
+        synthetic = circuit_map_from_records(meeting, inputs)
+        if synthetic is not None:
+            return synthetic
+    return None
+
+
 def treat(args) -> None:
     store = store_from_args(args)
     try:
@@ -177,8 +208,11 @@ def treat(args) -> None:
                 session_keys = store.session_keys_for_meeting(meeting_key)
                 if session_filter is not None:
                     session_keys = [key for key in session_keys if key == session_filter]
+                synthetic = _meeting_circuit_fallback(store, meeting_key)
                 for session_key in session_keys:
                     records = store.records_for_session(meeting_key, session_key)
+                    if synthetic is not None:
+                        records.setdefault("circuit_info", []).append(synthetic)
                     result = PandasTreatment(records).build()
                     scope = _treatment_scope(result, [meeting_key])
                     treatment_store.write(result, scope=scope)

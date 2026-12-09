@@ -1,0 +1,368 @@
+#!/usr/bin/env bash
+set +x
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+exec .venv/bin/python - "$@" <<'PY'
+import argparse
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+from time import monotonic, sleep
+
+MEETINGS = (
+    1284, 1285, 1286, 1287, 1288, 1289, 1290, 1291, 1292, 1293,
+    1294, 1295, 1308, 1296, 1297, 1298, 1299, 1300, 1301, 1302,
+)
+CLI = ".venv/bin/f1-analytics"
+EXPORT = Path("data/r2-export")
+STATUS = Path("/tmp/f1-load-season-2026-status.json")
+GP_RETRY_DELAY = 45
+VACUUM_TABLES = (
+    "core.car_telemetry",
+    "core.location_samples",
+    "mart.driver_track_metrics",
+    "raw.api_records",
+    "raw.response_records",
+)
+
+
+class LoaderError(RuntimeError):
+    """An error message that is safe to show in the load log."""
+
+
+def now():
+    return datetime.now(UTC).isoformat()
+
+
+def log(message):
+    print(f"[{now()}] {message}", flush=True)
+
+
+def write_json(path, data):
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
+        temporary = Path(file.name)
+        try:
+            json.dump(data, file, ensure_ascii=False, indent=2)
+            file.write("\n")
+            file.flush()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def set_stage(progress, stage):
+    progress["current_stage"] = stage
+    progress["updated_at"] = now()
+    write_json(STATUS, progress)
+    if meeting := progress.get("current_meeting_key"):
+        log(f"GP {meeting}: etapa {stage}.")
+
+
+def summarize_stderr(stderr):
+    # Exception text can contain credentials without a recognizable format.
+    # Match known failures, but write only the fixed, safe descriptions below.
+    diagnostics = (
+        ("statement timeout", "O PostgreSQL excedeu o limite de tempo da operação."),
+        ("lock timeout", "O PostgreSQL excedeu o tempo de espera por um bloqueio."),
+        ("deadlock detected", "O PostgreSQL detectou um impasse de bloqueios."),
+        ("violates foreign key constraint", "O PostgreSQL rejeitou a operação por uma chave estrangeira."),
+        ("password authentication failed", "A autenticação no PostgreSQL falhou."),
+        ("connection refused", "A conexão com o serviço foi recusada."),
+        ("could not translate host name", "O nome do servidor PostgreSQL não pôde ser resolvido."),
+        ("no space left on device", "O disco ficou sem espaço livre."),
+        ("permission denied", "A operação foi recusada por falta de permissão."),
+        ("unable to locate credentials", "O cliente de armazenamento não encontrou credenciais."),
+        ("signaturedoesnotmatch", "O armazenamento rejeitou a assinatura da requisição."),
+        ("accessdenied", "O armazenamento recusou o acesso."),
+        ("arquivo requerido ausente", "Falta um arquivo obrigatório da exportação."),
+        ("diverge do manifesto", "Um arquivo da exportação diverge do manifesto."),
+        ("exportação incompleta ou desatualizada", "A exportação de uma sessão está incompleta ou desatualizada."),
+        ("já foram limpos", "Os dados pesados da sessão já foram limpos."),
+        ("deleção divergente da previsão", "A contagem excluída divergiu da verificação prévia."),
+    )
+    normalized = stderr.casefold()
+    for fragment, summary in diagnostics:
+        if fragment in normalized:
+            return summary
+    if stderr.strip():
+        return "O comando retornou um erro sem diagnóstico seguro para o log."
+    return ""
+
+
+def run(command, label, *, report=None, env=None):
+    output = subprocess.PIPE if report else subprocess.DEVNULL
+    result = subprocess.run(
+        command, env=env, stdout=output, stderr=subprocess.PIPE, text=True, errors="replace"
+    )
+    data = None
+    if report and result.stdout.strip():
+        try:
+            data = json.loads(result.stdout)
+        except json.JSONDecodeError:
+            if not result.returncode:
+                raise LoaderError(f"{label} devolveu um relatório inválido.") from None
+        else:
+            write_json(report, data)
+    if result.returncode:
+        summary = summarize_stderr(result.stderr)
+        report_hint = f" Consulte {report}." if data is not None else ""
+        message = f"{label} falhou (código {result.returncode})."
+        raise LoaderError(f"{message} {summary}{report_hint}".rstrip())
+    return data
+
+
+def export_state(connection, meeting):
+    rows = connection.execute(
+        """
+        SELECT s.session_key, b.exported_at IS NOT NULL, b.heavy_pruned_at IS NOT NULL
+        FROM core.sessions s LEFT JOIN mart.session_live_bounds b USING (session_key)
+        WHERE s.meeting_key = %s
+        """,
+        (meeting,),
+    ).fetchall()
+    manifest_file = EXPORT / "manifest.json"
+    manifest = json.loads(manifest_file.read_text()) if manifest_file.exists() else {}
+    listed = any(row["meeting_key"] == meeting for row in manifest.get("meetings", []))
+    sessions = {
+        row["session_key"] for row in manifest.get("sessions", []) if row["meeting_key"] == meeting
+    }
+    exported = listed and bool(rows) and sessions == {row[0] for row in rows} and all(
+        row[1] for row in rows
+    )
+    pruned = bool(rows) and all(row[2] for row in rows)
+    if any(row[2] for row in rows) and not (exported and pruned):
+        raise LoaderError(f"GP {meeting} tem limpeza anterior e exportação incompleta.")
+    return exported, pruned
+
+
+def vacuum_heavy_tables(connection):
+    for table in VACUUM_TABLES:
+        connection.execute(f"VACUUM (PARALLEL 0) {table}")
+
+
+def process_meeting(connection, meeting, progress):
+    set_stage(progress, "check_export")
+    exported, pruned = export_state(connection, meeting)
+    pending = progress["pending_cleanup"]
+    if exported and meeting not in pending:
+        return "skipped"
+    if pruned:
+        set_stage(progress, "vacuum")
+        vacuum_heavy_tables(connection)
+        pending.remove(meeting)
+        return "completed"
+    key = str(meeting)
+    scope = ["--meeting-key", key]
+    if not exported:
+        set_stage(progress, "ingest")
+        run([CLI, "--retries", "4", "--backoff", "1.5", "ingest-meeting", key, "--resume"], "Ingestão")
+        set_stage(progress, "treat")
+        run([CLI, "treat", *scope], "Tratamento")
+        set_stage(progress, "validate")
+        validation_path = EXPORT / f"validation-{key}.json"
+        validation = run([CLI, "validate", *scope], "Validação", report=validation_path)
+        if not isinstance(validation, dict) or validation.get("valid") is not True:
+            raise LoaderError(f"Validação reprovada. Consulte {validation_path}.")
+        if meeting not in pending:
+            pending.append(meeting)
+        set_stage(progress, "export")
+        run([CLI, "export-chunks", *scope, "--out-dir", str(EXPORT), "--include-raw-parquet"], "Exportação")
+    # On a resumed run, finish the cleanup if the export committed before the interruption.
+    set_stage(progress, "prune")
+    run(
+        [CLI, "prune-heavy", *scope, "--chunks-dir", str(EXPORT), "--confirm"],
+        "Limpeza verificada",
+        report=EXPORT / f"prune-{key}.json",
+    )
+    set_stage(progress, "vacuum")
+    vacuum_heavy_tables(connection)
+    pending.remove(meeting)
+    return "completed"
+
+
+def cloud_environment(names):
+    env = os.environ.copy()
+    for name in names:
+        path = env.get(f"{name}_FILE")
+        if path:
+            try:
+                env[name] = Path(path).read_text().rstrip("\r\n")
+            except (OSError, UnicodeError):
+                raise LoaderError(f"Falha ao ler {name}_FILE.") from None
+        if not env.get(name):
+            raise LoaderError(f"Configure {name} ou {name}_FILE.")
+    return env
+
+
+def sync_cloud():
+    neon = cloud_environment(("NEON_DATABASE_URL",))
+    r2 = cloud_environment(("R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"))
+    r2.update(
+        R2_ENDPOINT_URL="https://b665211ea593e4000a323c10f3e9bc51.r2.cloudflarestorage.com",
+        R2_BUCKET="f1-analytics-chunks",
+    )
+    run([CLI, "upload-chunks", "--out-dir", str(EXPORT), "--verify-manifest"], "Envio ao R2", env=r2)
+    run(["./scripts/sync-neon"], "Sincronização do Neon", env=neon)
+
+
+def sync_with_progress(progress, stage, *, continue_on_error=False):
+    set_stage(progress, stage)
+    log(f"R2 e Neon: iniciando sincronização ({stage}).")
+    try:
+        sync_cloud()
+    except Exception as exc:
+        error = str(exc) if isinstance(exc, LoaderError) else (
+            f"Falha durante a sincronização ({type(exc).__name__})."
+        )
+        progress["cloud_sync_error"] = error
+        set_stage(progress, "sync_failed")
+        log(f"R2 e Neon: {error}")
+        if not continue_on_error:
+            raise LoaderError(error) from None
+        return False
+    progress["last_cloud_sync"] = now()
+    progress["cloud_sync_error"] = None
+    set_stage(progress, "idle")
+    log("R2 e Neon sincronizados.")
+    return True
+
+
+def process_with_retries(meeting, progress, retries):
+    import psycopg
+
+    from f1_analytics.cli import DEFAULT_DSN
+
+    for attempt in range(1, retries + 2):
+        set_stage(progress, "connect")
+        log(f"GP {meeting}: iniciando tentativa {attempt} de {retries + 1}.")
+        try:
+            with psycopg.connect(DEFAULT_DSN, autocommit=True) as connection:
+                return process_meeting(connection, meeting, progress)
+        except Exception as exc:
+            error = str(exc) if isinstance(exc, LoaderError) else (
+                f"GP {meeting}: falha durante a carga ({type(exc).__name__})."
+            )
+            log(f"GP {meeting}: tentativa {attempt} falhou na etapa {progress['current_stage']}. {error}")
+            if attempt > retries:
+                raise LoaderError(error) from None
+            set_stage(progress, "retry_wait")
+            sleep(GP_RETRY_DELAY)
+
+
+def load(meetings, args):
+    EXPORT.mkdir(parents=True, exist_ok=True)
+    with (EXPORT / ".load-season-2026.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise LoaderError("Já há uma carga da temporada em execução.") from None
+        progress = {
+            "started_at": now(),
+            "updated_at": now(),
+            "total": len(meetings),
+            "completed": [],
+            "skipped": [],
+            "failed": [],
+            "errors": {},
+            "meeting_durations": {},
+            "current_meeting_key": None,
+            "current_stage": "idle",
+            "last_cloud_sync": None,
+            "cloud_sync_error": None,
+            "pending_cleanup": [],
+        }
+        if STATUS.is_file():
+            previous = json.loads(STATUS.read_text())
+            progress["last_cloud_sync"] = previous.get("last_cloud_sync")
+            progress["pending_cleanup"] = previous.get("pending_cleanup", [])
+        write_json(STATUS, progress)
+        pending_sync = 0
+        synced = False
+        if not args.no_cloud_sync and args.sync_first:
+            synced = sync_with_progress(progress, "sync_first", continue_on_error=args.continue_on_error)
+        for meeting in meetings:
+            started = monotonic()
+            progress["current_meeting_key"] = meeting
+            stage = "idle"
+            try:
+                result = process_with_retries(meeting, progress, args.gp_retries)
+                progress[result].append(meeting)
+                duration = round(monotonic() - started, 2)
+                if result == "completed":
+                    progress["meeting_durations"][str(meeting)] = duration
+                    pending_sync += 1
+                log(f"GP {meeting}: {result} ({duration:.2f} s).")
+            except LoaderError as exc:
+                progress["failed"].append(meeting)
+                progress["errors"][str(meeting)] = str(exc)
+                stage = "meeting_failed"
+                if not args.continue_on_error:
+                    raise
+            finally:
+                progress["current_meeting_key"] = None
+                set_stage(progress, stage)
+
+            if not args.no_cloud_sync and pending_sync >= args.sync_every:
+                if sync_with_progress(progress, "sync_batch", continue_on_error=args.continue_on_error):
+                    pending_sync = 0
+                    synced = True
+        if not args.no_cloud_sync and (pending_sync or not synced or progress["failed"]):
+            sync_with_progress(progress, "sync_final")
+        if progress["failed"]:
+            set_stage(progress, "finished_with_errors")
+            log(f"Carga concluída com falhas em {len(progress['failed'])} GP(s).")
+            return 1
+        set_stage(progress, "finished")
+        return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Carrega os GPs restantes da temporada de F1 de 2026.")
+    parser.add_argument("--dry-run", action="store_true", help="Mostra a fila sem acessar banco ou nuvem.")
+    parser.add_argument("--sync-every", type=int, default=4, metavar="N")
+    parser.add_argument("--no-cloud-sync", action="store_true")
+    parser.add_argument("--continue-on-error", action="store_true", help="Continua a fila após uma falha de GP.")
+    parser.add_argument("--gp-retries", type=int, default=1, metavar="N", help="Retentativas por GP (padrão: 1).")
+    parser.add_argument("--sync-first", action="store_true", help="Sincroniza R2 e Neon antes da fila.")
+    parser.add_argument("meeting_keys", type=int, nargs="*")
+    args = parser.parse_intermixed_args()
+    if args.sync_every < 1:
+        parser.error("--sync-every deve ser maior que zero")
+    if args.gp_retries < 0:
+        parser.error("--gp-retries deve ser maior ou igual a zero")
+    if invalid := sorted(set(args.meeting_keys) - set(MEETINGS)):
+        parser.error(f"GPs fora dos lotes autorizados de 2026: {', '.join(map(str, invalid))}")
+    meetings = tuple(dict.fromkeys(args.meeting_keys)) if args.meeting_keys else MEETINGS
+
+    if args.dry_run:
+        print(f"Simulação: {len(meetings)} GPs")
+        print("Fila:", *meetings)
+        print("Etapas por GP: retomar ingestão, tratar, validar, exportar chunks e RAW, limpar e executar VACUUM.")
+        if args.no_cloud_sync:
+            print("R2 e Neon desativados.")
+        else:
+            if args.sync_first:
+                print("R2 e Neon também antes da fila.")
+            print(f"R2 e Neon a cada {args.sync_every} GPs concluídos e ao final da fila.")
+        print(f"Retentativas por GP: {args.gp_retries}.")
+        if args.continue_on_error:
+            print("A fila continua mesmo se um GP falhar.")
+    else:
+        try:
+            result = load(meetings, args)
+        except LoaderError as exc:
+            sys.exit(str(exc))
+        except Exception as exc:
+            sys.exit(f"Falha durante a carga ({type(exc).__name__}). Consulte o status.")
+        if result:
+            sys.exit(result)
+
+
+if __name__ == "__main__":
+    main()
+PY

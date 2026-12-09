@@ -1,6 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
+    shm_size: 256mb
     environment:
       POSTGRES_DB: f1_analytics
       POSTGRES_USER: postgres

@@ -11,7 +11,7 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from .live_metadata import refresh_live_metadata
-from .session_types import sprint_qualifiers
+from .session_types import session_kind, sprint_qualifiers
 
 
 def _records(items: Iterable[dict[str, Any]]) -> pd.DataFrame:
@@ -492,6 +492,149 @@ def _normalize_simple(items: list[dict[str, Any]], endpoint: str) -> pd.DataFram
     return frame
 
 
+def _circuit_map_key(item: dict) -> tuple[int, int | None] | None:
+    payload = item["payload"]
+    if not isinstance(payload, dict):
+        return None
+    year = (item.get("request_params") or {}).get("year") or payload.get("year")
+    try:
+        x, y = (np.asarray(payload.get(axis, []), dtype=float) for axis in ("x", "y"))
+        if x.ndim != 1 or y.ndim != 1:
+            return None
+        coordinates = np.column_stack((x, y))
+        if len(coordinates) < 2 or not np.isfinite(coordinates).all():
+            return None
+        if not np.any(np.diff(coordinates, axis=0)):
+            return None
+        return int(payload.get("circuitKey") or payload["circuit_key"]), int(year) if year else None
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def has_circuit_map(records: Iterable[dict], meeting: dict) -> bool:
+    circuit, year = int(meeting["circuit_key"]), int(meeting["year"])
+    return any(_circuit_map_key(item) in {(circuit, year), (circuit, None)} for item in records)
+
+
+def circuit_session_order(session: dict) -> tuple[int, int]:
+    priority = {"qualifying": 0, "race": 1, "practice": 2}
+    return priority.get(session_kind(session), 3), int(session["session_key"])
+
+
+def _resample_circuit(seconds: np.ndarray, xy: np.ndarray, duration: float) -> np.ndarray | None:
+    inside = (seconds >= 0) & (seconds <= duration)
+    covered = seconds[inside]
+    if len(covered) < 30 or np.diff(np.r_[0, covered, duration]).max() > 1.5:
+        return None
+    if covered[0] > 0.75 or duration - covered[-1] > 0.75:
+        return None
+
+    times = np.r_[0, covered[(covered > 0) & (covered < duration)], duration]
+    trace = np.column_stack([np.interp(times, seconds, axis) for axis in xy.T])
+    steps = np.linalg.norm(np.diff(trace, axis=0), axis=1)
+    # OpenF1 GPS coordinates are in decimeters.
+    if np.linalg.norm(trace[-1] - trace[0]) > 600 or np.any(steps > 1350 * np.diff(times) + 100):
+        return None
+    trace[-1] = trace[0]
+    distance = np.r_[0, np.cumsum(np.linalg.norm(np.diff(trace, axis=0), axis=1))]
+    keep = np.r_[True, np.diff(distance) > 0]
+    length = distance[-1]
+    if not 15_000 <= length <= 100_000:
+        return None
+    stations = np.linspace(0, length, int(np.ceil(length / 100)), endpoint=False)
+    points = np.column_stack([np.interp(stations, distance[keep], axis[keep]) for axis in trace.T])
+    smooth = (np.roll(points, 1, axis=0) + 2 * points + np.roll(points, -1, axis=0)) / 4
+    smooth[0] = trace[0]
+    return np.vstack((smooth, smooth[0]))
+
+
+def _circuit_corners(points: np.ndarray) -> list[dict]:
+    loop = points[:-1]
+    approach = loop - np.roll(loop, 3, axis=0)
+    departure = np.roll(loop, -3, axis=0) - loop
+    cross = approach[:, 0] * departure[:, 1] - approach[:, 1] * departure[:, 0]
+    angles = np.arctan2(np.abs(cross), np.sum(approach * departure, axis=1))
+    distance = np.r_[0, np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))]
+    peaks = np.flatnonzero(
+        (angles >= np.deg2rad(18)) & (angles > np.roll(angles, 1)) & (angles >= np.roll(angles, -1))
+    )
+    selected: list[int] = []
+    for index in sorted(peaks, key=lambda i: (-angles[i], i)):
+        gaps = np.abs(distance[index] - distance[selected])
+        if np.all(np.minimum(gaps, distance[-1] - gaps) >= 650):
+            selected.append(index)
+    return [
+        {
+            "number": number,
+            "trackPosition": {"x": float(loop[index, 0]), "y": float(loop[index, 1])},
+            "length": float(distance[index]),
+        }
+        for number, index in enumerate(sorted(selected), start=1)
+    ]
+
+
+def synthesize_circuit_map(
+    meeting: dict, laps: pd.DataFrame, locations: pd.DataFrame
+) -> dict | None:
+    """Build a deterministic reference from a fast, fully covered lap in one session."""
+    if not {"date_start", "lap_duration", "driver_number"} <= set(laps) or not {
+        "recorded_at",
+        "x",
+        "y",
+        "driver_number",
+    } <= set(locations):
+        return None
+    laps = laps.assign(lap_duration=pd.to_numeric(laps.lap_duration, errors="coerce"))
+    valid = laps[
+        laps.date_start.notna()
+        & np.isfinite(laps.lap_duration)
+        & (laps.lap_duration > 0)
+        & ~_column(laps, "is_pit_out_lap", False).isin([True])
+    ]
+    if valid.empty:
+        return None
+    fast = valid[valid.lap_duration <= 1.07 * valid.lap_duration.min()]
+    gps = locations.assign(
+        x=pd.to_numeric(locations.x, errors="coerce"), y=pd.to_numeric(locations.y, errors="coerce")
+    )
+    gps = gps[gps.recorded_at.notna() & np.isfinite(gps.x) & np.isfinite(gps.y)]
+    drivers = {
+        driver: samples.sort_values("recorded_at", kind="stable").drop_duplicates("recorded_at")
+        for driver, samples in gps.groupby("driver_number", sort=False)
+    }
+    for lap in fast.sort_values(["lap_duration", "date_start", "driver_number"]).itertuples():
+        samples = drivers.get(lap.driver_number)
+        if samples is None:
+            continue
+        seconds = (samples.recorded_at - lap.date_start).dt.total_seconds().to_numpy()
+        nearby = (seconds >= -0.75) & (seconds <= lap.lap_duration + 0.75)
+        points = _resample_circuit(
+            seconds[nearby], samples.loc[nearby, ["x", "y"]].to_numpy(), lap.lap_duration
+        )
+        if points is not None:
+            return {
+                "record_id": None,
+                "payload": {
+                    "circuitKey": int(meeting["circuit_key"]),
+                    "year": int(meeting["year"]),
+                    "meetingKey": int(meeting["meeting_key"]),
+                    "circuitName": meeting.get("circuit_short_name"),
+                    "x": points[:, 0].tolist(),
+                    "y": points[:, 1].tolist(),
+                    "corners": _circuit_corners(points),
+                },
+            }
+    return None
+
+
+def circuit_map_from_records(meeting: dict, records: dict[str, list[dict]]) -> dict | None:
+    return synthesize_circuit_map(
+        meeting,
+        _normalize_simple(records.get("laps", []), "laps"),
+        _normalize_simple(records.get("location", []), "location"),
+    )
+
+
 @dataclass
 class TreatmentResult:
     frames: dict[str, pd.DataFrame]
@@ -645,7 +788,9 @@ class PandasTreatment:
             ):
                 _number(frame, column)
 
-        maps, circuit_versions, track_points, track_corners = self._build_maps(meetings)
+        maps, circuit_versions, track_points, track_corners = self._build_maps(
+            meetings, sessions, laps, locations
+        )
         # OpenF1 locations and the circuit traces use tenths of a meter.
         locations = map_match_locations(locations, maps, units_per_meter=10.0)
         joined = join_car_and_location(car, locations)
@@ -888,32 +1033,73 @@ class PandasTreatment:
                 result[column] = pd.NA
         return result[columns]
 
-    def _build_maps(self, meetings: pd.DataFrame):
+    def _build_maps(self, meetings: pd.DataFrame, sessions, laps, locations):
         versions, points, corners, maps = [], [], [], {}
-        for item in self.records.get("circuit_info", []):
+        circuit_records = list(self.records.get("circuit_info", []))
+        if "session_key" in laps and "session_key" in locations:
+            for meeting in meetings.to_dict("records"):
+                if pd.isna(meeting.get("circuit_key")) or pd.isna(meeting.get("year")):
+                    continue
+                if has_circuit_map(circuit_records, meeting):
+                    continue
+                candidates = (
+                    session
+                    for session in sessions.to_dict("records")
+                    if session.get("meeting_key") == meeting["meeting_key"]
+                    and pd.notna(session.get("session_key"))
+                )
+                for session in sorted(candidates, key=circuit_session_order):
+                    key = session["session_key"]
+                    synthetic = synthesize_circuit_map(
+                        meeting,
+                        laps[laps.session_key == key],
+                        locations[locations.session_key == key],
+                    )
+                    if synthetic is not None:
+                        circuit_records.append(synthetic)
+                        break
+        for item in circuit_records:
+            map_key = _circuit_map_key(item)
+            if map_key is None:
+                continue
+            circuit_key, requested_year = map_key
             payload = item["payload"]
-            circuit_key = int(payload.get("circuitKey") or payload.get("circuit_key"))
-            requested_year = item.get("request_params", {}).get("year")
+            synthetic_meeting = payload.get("meetingKey") if item["record_id"] is None else None
             targets: list[tuple[int, int | None]] = []
             if not meetings.empty and "circuit_key" in meetings:
                 matching = meetings[meetings.circuit_key == circuit_key]
                 targets = [
                     (int(row.year), int(row.meeting_key))
                     for row in matching.itertuples()
-                    if pd.notna(row.year) and pd.notna(row.meeting_key)
+                    if pd.notna(row.year)
+                    and pd.notna(row.meeting_key)
+                    and requested_year in {None, int(row.year)}
+                    and synthetic_meeting in {None, int(row.meeting_key)}
                 ]
+                if not targets:
+                    continue
             if not targets:
-                year = int(requested_year or payload["year"])
+                if requested_year is None:
+                    continue
+                year = requested_year
                 meeting = payload.get("meetingKey")
                 targets = [(year, int(meeting) if meeting is not None else None)]
             reference = cumulative_reference(
-                payload.get("x", []), payload.get("y", []), payload.get("trackPositionTime", [])
+                payload["x"], payload["y"], payload.get("trackPositionTime") or []
             )
             if reference.empty:
                 continue
+            # The catalog and telemetry identify turns by integer number.
+            # Keep the primary turn when the feed also supplies a lettered variant.
+            corners_by_number = {}
+            for corner in payload.get("corners") or []:
+                number = int(corner["number"])
+                previous = corners_by_number.get(number)
+                if previous is None or (previous.get("letter") and not corner.get("letter")):
+                    corners_by_number[number] = corner
             for year, meeting_key in targets:
                 corner_rows = []
-                for corner in payload.get("corners", []):
+                for number, corner in corners_by_number.items():
                     projected = project_point(
                         float(corner["trackPosition"]["x"]),
                         float(corner["trackPosition"]["y"]),
@@ -924,7 +1110,7 @@ class PandasTreatment:
                         {
                             "circuit_key": circuit_key,
                             "year": year,
-                            "corner_number": int(corner["number"]),
+                            "corner_number": number,
                             "x": float(corner["trackPosition"]["x"]),
                             "y": float(corner["trackPosition"]["y"]),
                             "source_track_length": float(corner["length"]),

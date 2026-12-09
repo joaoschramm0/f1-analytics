@@ -148,7 +148,10 @@ class IngestionPipeline:
             state.successful += 1
             state.records += count
             return result.payload
-        if request.endpoint == "starting_grid" and result.attempts[-1].status == 404:
+        if (
+            request.endpoint in {"starting_grid", "circuit_info"}
+            and result.attempts[-1].status == 404
+        ):
             state.successful += 1
             return []
         state.failed += 1

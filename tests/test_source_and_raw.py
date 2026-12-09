@@ -106,3 +106,25 @@ def test_openf1_client_requests_gzip_and_reuses_connection():
             thread.join()
     assert connections[0] == connections[1]
     assert connections[0][1] == "gzip"
+
+
+def test_circuit_map_404_is_recorded_without_failing_ingestion():
+    from unittest.mock import Mock
+
+    store = Mock()
+    client = Mock()
+    client.fetch.return_value = FetchResult(
+        "circuit_info",
+        "https://example.test/circuit",
+        None,
+        (FetchAttempt(1, datetime.now(UTC), 0, 404, None, "HTTP 404"),),
+    )
+    summary = IngestionPipeline(client, store).ingest_requests(
+        [RequestSpec("circuit_info", {"circuit_key": 153, "year": 2026})]
+    )
+    assert summary.status == "completed"
+    assert summary.successful == 1
+    assert summary.failed == 0
+    assert store.record_response.call_args.kwargs["http_status"] == 404
+    assert store.record_response.call_args.kwargs["endpoint"] == "circuit_info"
+    store.ingest_records.assert_not_called()

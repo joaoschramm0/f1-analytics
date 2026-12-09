@@ -66,6 +66,16 @@ def keys(store, table):
 
 def test_prune_requires_complete_exports_and_deletes_only_confirmed_scope(isolated_store, tmp_path):
     store = isolated_store
+    with store.connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT pg_get_indexdef(indexrelid, 1, false)
+            FROM pg_index
+            WHERE indexrelid = 'raw.response_records_record_id_idx'::regclass
+              AND indrelid = 'raw.response_records'::regclass
+              AND indisvalid AND indpred IS NULL AND indnkeyatts = 1
+        """)
+        assert cursor.fetchone() == ("record_id",)
+    store.connection.commit()
     seed(store)
     chunks = tmp_path / "chunks"
     export_chunks(store.connection, chunks, meeting_key=1, include_raw_parquet=True)
