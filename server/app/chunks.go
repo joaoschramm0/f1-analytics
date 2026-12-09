@@ -39,12 +39,16 @@ func (s chunkStore) mode() string {
 	}
 }
 
-func (s chunkStore) config(w http.ResponseWriter, _ *http.Request) {
+func (a api) config(w http.ResponseWriter, _ *http.Request) {
 	setSharedCacheControl(w, configCacheControl)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(struct {
-		ChunksBaseURL string `json:"chunksBaseUrl"`
-	}{ChunksBaseURL: s.publicURL})
+		ChunksBaseURL string           `json:"chunksBaseUrl"`
+		Analytics     *analyticsConfig `json:"analytics,omitempty"`
+	}{
+		ChunksBaseURL: a.chunks.publicURL,
+		Analytics:     a.analytics.config,
+	})
 }
 
 func (s chunkStore) serve(w http.ResponseWriter, r *http.Request, path string) bool {

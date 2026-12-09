@@ -222,7 +222,7 @@
       const color = String(d.teamColour || '').replace(/^#/,'');
       svg(g,'circle',{r:2.8,fill:/^[a-f\d]{6}$/i.test(color)?'#'+color:'#b3b1b5',class:'lc-dot'});
       svg(g,'text',{x:4.3,y:1.6},d.acronym || d.number);
-      const select = e => e.shiftKey ? setDrivers(a,d.number) : setDrivers(d.number,b);
+      const select = e => pickDriver(d.number, e.shiftKey);
       g.addEventListener('click',select);
       g.addEventListener('keydown',e => { if (['Enter',' '].includes(e.key)) { e.preventDefault(); select(e); } });
       markers.set(d.number,g);
@@ -502,7 +502,9 @@
     }
 
     function openModal3D() {
+      if (modalOpen) return;
       modalOpen = true;
+      host.on3DChanged?.(true);
       modal.hidden = false;
       sync3DSize();
       hudSpeed.value = String(rate);
@@ -511,6 +513,7 @@
     function closeModal3D() {
       if (!modalOpen) return;
       modalOpen = false;
+      host.on3DChanged?.(false);
       modal.hidden = true;
     }
 
@@ -555,7 +558,7 @@
           const d = Math.hypot(h.sx - cx, h.sy - cy);
           if (d < bestD) { bestD = d; hit = h.id; }
         }
-        if (hit != null) { e.shiftKey ? setDrivers(a, hit) : setDrivers(hit, b); }
+        if (hit != null) pickDriver(hit, e.shiftKey);
       }
       dragState = null;
     });
@@ -819,6 +822,12 @@
       host.onTick?.({displayTimeS:t,rawTimeS:raw,tvDelayS:delay,currentLap:lap,driverA:a,driverB:b,carsState:state});
     }
 
+    function pickDriver(id, rival) {
+      if (id === (rival ? b : a)) return;
+      if (rival) setDrivers(a, id); else setDrivers(id, b);
+      host.onDriverPicked?.(id, rival);
+    }
+
     function setDrivers(first,second) {
       if (dead) return;
       const newA=ids.includes(+first) ? +first : a;
@@ -862,6 +871,7 @@
     }
     function togglePlay() {
       if (running) pause(); else startPlay();
+      host.onPlaybackToggled?.(running ? 'play' : 'pause', rate);
     }
     play.addEventListener('click',togglePlay);
     function seek(value) {
@@ -874,8 +884,8 @@
     goto.addEventListener('change',()=>{jumpToLap(+goto.value);});
     scrub.addEventListener('input',()=>seek(+scrub.value));
     delaySlider.addEventListener('input',()=>{delay=+delaySlider.value; render(performance.now(),true);});
-    pickA.addEventListener('change',()=>setDrivers(+pickA.value,b));
-    pickB.addEventListener('change',()=>setDrivers(a,+pickB.value));
+    pickA.addEventListener('change',()=>pickDriver(+pickA.value,false));
+    pickB.addEventListener('change',()=>pickDriver(+pickB.value,true));
     setDrivers(a,b);
     return {play:startPlay,pause,togglePlay,seek,setRate,setDelay,jumpToLap,setDrivers,open3D:openModal3D,close3D:closeModal3D,isRunning:()=>running,getState:()=>({raw,display:display(),delay,rate,running,driverA:a,driverB:b}),destroy() {
       dead=true; pause();

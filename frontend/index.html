@@ -368,10 +368,11 @@ main>header,.context-bar{padding:var(--bar-pad)}
   <header class="dialog-header"><h2 id="expanded-title"></h2><button type="button" id="close-chart" aria-label="Close chart">×</button></header>
   <div id="expanded-content"></div>
 </dialog>
+<script src="/modules/analytics.js?v=92a195cf0e"></script>
 <script src="/modules/telemetry.js?v=f2cb5d137d"></script>
 <script src="/modules/strategy.js?v=6fd65a38ba"></script>
 <script src="/modules/race.js?v=0125518e8c"></script>
-<script src="/modules/live-cabine.js?v=7ff2e1d4cf"></script>
+<script src="/modules/live-cabine.js?v=a582dfb7d0"></script>
 <script src="/modules/live-strategy.js?v=1857acaf8e"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -394,6 +395,28 @@ let liveMode = false, liveMounted = false, liveLoading = false;
 let liveCabineCtrl = null, liveStrategyCtrl = null, liveMetaData = null, liveSnapshot = null;
 let historicalPair, liveBundle;
 let lastGlobalRenderBucket = -1;
+const analytics = window.F1Modules?.analytics;
+let configReady, initialTabReported = false;
+
+function analyticsContext(key = (liveMode && Number($('live-session').value)) || currentSessionKey) {
+  const session = sessionsList.find(s => Number(s.sessionKey) === Number(key));
+  return {
+    tab: activeTab, mode: liveMode ? 'live' : 'history',
+    year: activeMeeting?.year, meeting_key: activeMeeting?.meetingKey,
+    meeting_name: activeMeeting?.meetingName || activeMeeting?.circuitName,
+    session_key: key, session_name: session?.name, session_type: session?.type
+  };
+}
+
+function reportDriver(value, context) {
+  const roster = liveMode ? liveMetaData?.drivers : race?.drivers;
+  const id = value === 'same' ? driver?.number : Number(value);
+  const selected = roster?.find(d => Number(d.number) === Number(id));
+  if (selected) analytics?.trackDriverSelected({
+    ...analyticsContext(), driver_number: Number(id), driver_code: selected.acronym, context
+  });
+}
+
 const cache = new Map();
 const sessionBundleCache = new Map();
 let requestId = 0, retryAction, renderedDriver = null, reveal;
@@ -743,6 +766,7 @@ function renderActiveSecondaryTab() {
     strategy: effStrategy,
     raceContext: effContext,
     onSelectDriver: numDriver => {
+      if (Number(numDriver) !== Number(effDriver)) reportDriver(numDriver, activeTab);
       if (liveMode && liveCabineCtrl) {
         liveCabineCtrl.setDrivers(numDriver);
       } else if (race.drivers.some(d => d.number === numDriver)) {
@@ -824,12 +848,18 @@ async function ensureLiveMounted() {
     liveStrategyCtrl = window.F1Modules?.liveStrategy?.mount(towerSlot, {
       meta,
       slots: { tower: towerSlot, pit: pitSlot, pace: paceSlot, alerts: alertsSlot },
-      onSelectDriver: d => liveCabineCtrl?.setDrivers(d)
+      onSelectDriver: d => {
+        if (Number(d) !== liveSnapshot?.driverA) reportDriver(d, 'live');
+        liveCabineCtrl?.setDrivers(d);
+      }
     }) || null;
     const initA = driver?.number;
     const initB = (refDriver && refDriver.number !== initA) ? refDriver.number : (initA === 12 ? 16 : 12);
     liveCabineCtrl = window.F1Modules?.liveCabine?.mount(mapSlot, {
       hideControls: true,
+      onDriverPicked: (id, rival) => reportDriver(id, rival ? 'live_reference' : 'live'),
+      onPlaybackToggled: (action, speed) => analytics?.trackLivePlaybackToggled({action, speed, session_key: sessionKey}),
+      on3DChanged: open => analytics?.trackTrack3DOpened({...analyticsContext(sessionKey), open}),
       slots: { map: mapSlot, cockpit: cockpitSlot },
       circuitName: bundle.sess.circuitName || activeMeeting.circuitName || activeMeeting.meetingName,
       track: bundle.sess.track,
@@ -858,14 +888,19 @@ async function ensureLiveMounted() {
   }
 }
 
-async function setLiveMode(enabled) {
+async function setLiveMode(enabled, userSelected = false) {
   if (liveLoading || !race || (enabled === liveMode && (!enabled || liveMounted))) return;
   closePicker();
   if (enabled && !liveMode) {
     historicalPair = {driver, refDriver, reference: $('refDriver').value};
   }
   pause();
+  const changed = enabled !== liveMode;
+  const previousMode = liveMode ? 'live' : 'history';
   liveMode = enabled;
+  if (userSelected && changed) {
+    analytics?.trackModeSwitched({...analyticsContext(), previous_mode: previousMode});
+  }
   $('mode-history').setAttribute('aria-pressed', String(!enabled));
   $('mode-live').setAttribute('aria-pressed', String(enabled));
   $('tab-btn-telemetry').textContent = enabled ? 'Pit Wall' : 'Telemetry';
@@ -925,10 +960,11 @@ function switchTab(tabName) {
     renderActiveSecondaryTab();
   }
 }
-$('mode-history').onclick = () => setLiveMode(false);
-$('mode-live').onclick = () => setLiveMode(true);
+$('mode-history').onclick = () => setLiveMode(false, true);
+$('mode-live').onclick = () => setLiveMode(true, true);
 $('live-session').onchange = () => {
   if (!liveMode || liveLoading) return;
+  analytics?.trackSessionSelected(analyticsContext());
   destroyLive();
   setLiveMode(true);
 };
@@ -939,7 +975,9 @@ $('live-g-scrub').oninput = e => liveCabineCtrl?.seek?.(Number(e.target.value));
 $('live-g-delay').oninput = e => liveCabineCtrl?.setDelay?.(Number(e.target.value));
 for (const btn of document.querySelectorAll('.tab-btn')) {
   btn.onclick = () => {
+    const changed = activeTab !== btn.dataset.tab;
     switchTab(btn.dataset.tab);
+    if (changed) analytics?.trackTabViewed(analyticsContext());
     if (matchMedia('(max-width: 700px)').matches) {
       setMobileFilters(false);
       window.scrollTo(0, 0);
@@ -1334,7 +1372,7 @@ function destroyLive() {
   liveCabineCtrl = liveStrategyCtrl = liveBundle = liveMetaData = liveSnapshot = null;
   liveMounted = liveLoading = false;
 }
-async function loadMeeting(meetingKey) {
+async function loadMeeting(meetingKey, userSelected = false) {
   const revision = ++meetingRevision;
   activeMeeting = meetings.find(m => String(m.meetingKey) === String(meetingKey));
   closePicker();
@@ -1368,6 +1406,12 @@ async function loadMeeting(meetingKey) {
       || liveSession() || list.at(-1);
     select.value = String(initial.sessionKey);
     syncPickers();
+    const context = analyticsContext(liveMode && preferred ? preferred.sessionKey : Number(initial.sessionKey));
+    if (userSelected) analytics?.trackMeetingSelected(context);
+    if (!initialTabReported) {
+      initialTabReported = true;
+      configReady.then(() => analytics?.trackTabViewed(context));
+    }
     await loadSession(initial.sessionKey);
   } catch {
     if (revision === meetingRevision) busy('Sessions unavailable for this GP.', () => loadMeeting(meetingKey));
@@ -1395,10 +1439,13 @@ async function getMeetings() {
 async function start() {
   busy('Loading GPs…');
   try {
-    const [list, config] = await Promise.all([getMeetings(), getJSON('/api/v1/config').catch(() => null)]);
+    configReady = getJSON('/api/v1/config').catch(() => null).then(config => {
+      analytics?.initAnalytics(config?.analytics);
+      chunksBaseUrl = (config?.chunksBaseUrl || '').trim().replace(/\/+$/, '');
+    });
+    const list = await getMeetings();
     if (!list.length) throw new Error('No GPs available');
     meetings = list;
-    chunksBaseUrl = (config?.chunksBaseUrl || '').trim().replace(/\/+$/, '');
     const select = $('meeting');
     select.replaceChildren();
     for (const m of meetings) {
@@ -1411,11 +1458,21 @@ async function start() {
   }
 }
 
-$('meeting').onchange = () => loadMeeting($('meeting').value);
+$('meeting').onchange = () => loadMeeting($('meeting').value, true);
 $('retry').onclick = () => retryAction?.();
-$('session').onchange = () => loadSession($('session').value);
-$('driver').onchange = () => liveMode ? liveCabineCtrl?.setDrivers(+$('driver').value) : selectDriver();
-$('refDriver').onchange = () => liveMode ? liveCabineCtrl?.setDrivers(driver.number, +$('refDriver').value) : selectRefDriver();
+$('session').onchange = () => {
+  const key = Number($('session').value);
+  analytics?.trackSessionSelected(analyticsContext(key));
+  loadSession(key);
+};
+$('driver').onchange = () => {
+  reportDriver($('driver').value, liveMode ? 'live' : activeTab);
+  return liveMode ? liveCabineCtrl?.setDrivers(+$('driver').value) : selectDriver();
+};
+$('refDriver').onchange = () => {
+  reportDriver($('refDriver').value, (liveMode ? 'live' : activeTab) + '_reference');
+  return liveMode ? liveCabineCtrl?.setDrivers(driver.number, +$('refDriver').value) : selectRefDriver();
+};
 $('lap').onchange = () => selectLap();
 $('ref').onchange = () => selectLap(false);
 new ResizeObserver(() => { if (!$('panels').inert && activeTab === 'telemetry') drawCharts(); }).observe($('profile'));

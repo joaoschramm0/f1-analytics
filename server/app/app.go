@@ -53,6 +53,7 @@ var raceContextSQL string
 type api struct {
 	db             database
 	chunks         chunkStore
+	analytics      analytics
 	lapQueries     string
 	liveClockQuery string
 }
@@ -89,8 +90,9 @@ func Run(embeddedFrontend fs.FS) error {
 	}
 
 	handlers := api{
-		db:     db,
-		chunks: newChunkStore(os.Getenv("CHUNKS_DIR"), os.Getenv("R2_PUBLIC_URL")),
+		db:        db,
+		chunks:    newChunkStore(os.Getenv("CHUNKS_DIR"), os.Getenv("R2_PUBLIC_URL")),
+		analytics: loadAnalytics(),
 	}
 	if err := handlers.prepareQueries(ctx); err != nil {
 		return fmt.Errorf("could not verify PostgreSQL schema: %w", err)
@@ -146,7 +148,9 @@ func poolConfig(databaseURL string) (*pgxpool.Config, error) {
 
 func (a api) registerRoutes(router *http.ServeMux) {
 	router.HandleFunc("GET /healthz", a.health)
-	router.HandleFunc("GET /api/v1/config", a.chunks.config)
+	router.HandleFunc("GET /api/v1/config", a.config)
+	router.Handle("/e", a.analytics)
+	router.Handle("/e/", a.analytics)
 	router.HandleFunc("GET /api/v1/meetings", a.meetings)
 	router.HandleFunc("GET /api/v1/sessions", a.sessions)
 	router.HandleFunc("GET /api/v1/session", a.session)
