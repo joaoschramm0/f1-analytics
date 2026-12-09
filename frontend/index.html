@@ -181,6 +181,60 @@ main>header,.context-bar{padding:var(--bar-pad)}
 <link rel="stylesheet" href="/styles/race.css?v=b521c442ef">
 <link rel="stylesheet" href="/styles/live-cabine.css?v=dbcef55ab3">
 <link rel="stylesheet" href="/styles/live-strategy.css?v=da660d5a32">
+<style>
+#mobile-filters,#mobile-fields{display:none}
+@media(max-width:700px){
+  main{display:block;height:auto;min-height:100dvh}
+  main>header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 8px;padding:8px 12px 0}
+  .head-left,.head-right{display:contents}
+  .identity{grid-area:1/1;min-width:0}.identity small{padding:0;font-size:10px}
+  .head-right .mode-switch{grid-area:1/2;height:44px;background:none;padding:0;gap:0}
+  .mode-switch .mode-btn{background:transparent;color:var(--dim);padding-inline:6px}
+  .mode-switch .mode-btn[aria-pressed=true]{color:var(--ink);background:transparent;text-decoration:underline;text-decoration-color:var(--red);text-underline-offset:5px}
+  .mode-btn{padding:4px 9px;font-size:12px;min-width:44px}
+  .tabs{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:0;background:none;padding:0;border:0;border-radius:0}
+  .tabs .tab-btn{min-height:44px;padding:0;font-size:12px;border-radius:0}
+  .tabs .tab-btn[aria-selected=true]{color:var(--ink);background:transparent;box-shadow:inset 0 -2px var(--red)}
+  #mobile-filters{grid-column:1/-1;grid-row:3;display:flex;align-items:center;gap:8px;min-height:44px;width:100%;text-align:left;background:transparent;padding:0;font-size:13px}
+  #mobile-selection{margin-left:auto;color:var(--dim);font:12px var(--mono)}
+  #mobile-filters::after{content:"";width:7px;height:7px;margin:0 3px 3px;border:solid var(--dim);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+  #mobile-filters[aria-expanded=true]::after{transform:rotate(225deg)}
+  main:not(.filters-open) .head-right .filter, main:not(.filters-open) .context-bar>:not(.live-bar){display:none}
+  .head-right .filter,.context-bar .filter{display:grid;align-content:start;gap:4px;min-width:0;font-size:11px}
+  .head-right .filter{grid-column:1/-1;grid-template-columns:75px minmax(0,1fr);align-items:center}
+  .head-right .picker,.context-bar .picker{min-width:0;min-height:44px;height:auto;width:100%;font-size:13px;text-align:left}
+  .context-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 12px}
+  .filters-open .context-bar{padding-block:0 6px;gap:3px;background:#111113}
+  .filters-open #mobile-fields{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);column-gap:14px}
+  #mobile-fields>.filter,#mobile-fields>#live-session-field{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:1px;min-width:0;min-height:46px;padding:4px 0;color:var(--dim);font:11px var(--mono)}
+  #mobile-fields .picker,#mobile-fields select{width:100%;height:auto;min-height:18px;background:transparent;border:0;border-radius:0;padding:0;color:var(--ink);font:12px/1.35 var(--mono);gap:4px}
+  #mobile-fields .picker::before{content:"";position:absolute;inset:0}
+  #mobile-fields .picker::after{flex:none;width:5px;height:5px;margin-inline-end:3px;border-color:#929198}
+  #mobile-fields .picker[aria-expanded=true]{color:#ff908a}
+  #mobile-fields .filter:focus-within{outline:1px solid var(--dim);outline-offset:1px}
+  #mobile-fields .picker:focus-visible{outline:0}
+  .context-bar:has(#live-global-bar[hidden]) #mobile-fields #live-session-field,
+  .context-bar:has(#history-controls[hidden]) #mobile-fields .history-field{display:none}
+  .context-bar .weather-strip{min-height:0;padding-block:5px!important;font-size:11px}
+  .context-bar .filters{display:contents}.context-bar .weather-strip,.context-bar .live-bar{grid-column:1/-1}
+  .context-bar .live-bar{padding:4px 0;gap:4px}.live-bar .live-bar-group{gap:4px 8px}
+  main:not(.filters-open) .live-bar-group label,main:not(.filters-open) .live-bar-group:nth-child(2){display:none}
+  .live-bar button,.live-bar select{min-height:44px}
+  .grid{display:flex;flex-direction:column}.col,.col.right{display:flex;flex-direction:column;min-width:0}.grid .panel{padding:12px}
+  .map-stage{height:clamp(245px,37dvh,350px);min-height:0;flex:none}
+  .grid .cockpit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .middle .chart{flex:none;height:145px}.right .scroll{max-height:45dvh}
+  .expand-chart,.picker-list [role=option]{min-height:44px}.expand-chart{width:44px}
+  .transport{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:auto auto 1fr;gap:2px 8px;padding:5px 12px max(5px,env(safe-area-inset-bottom));box-shadow:0 -1px var(--line)}
+  .transport #play,.transport .picker{min-height:44px;min-width:52px}.transport #clock{justify-self:end;font-size:11px}
+  .transport #seek{grid-column:1/-1;width:100%;height:26px;margin:0}.transport #state{display:none}
+  main:has(.transport:not([hidden])){padding-bottom:calc(85px + env(safe-area-inset-bottom))}
+  .tab-scroll{padding:1px;min-width:0}.workspace,.tab-panel{min-width:0}
+  .lc-3d-hud-tr{top:68px;left:10px;right:10px}.lc-3d-hud-tl,.lc-3d-hud-bl{left:10px;max-width:calc(100% - 20px)}
+  .live-col--tower{min-height:320px}.picker-list [role=option]{display:flex;align-items:center}
+  .driver-picker-list [role=option]{display:grid}
+}
+</style>
 </head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <symbol id="expand-arrows" viewBox="0 0 16 16"><path d="M9.5 2.5h4v4m0-4-5 5m-2 6h-4v-4m0 4 5-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -196,7 +250,7 @@ main>header,.context-bar{padding:var(--bar-pad)}
       <button type="button" class="tab-btn" role="tab" id="tab-btn-standings" aria-selected="false" aria-controls="tab-standings" data-tab="standings">Standings</button>
     </nav>
   </div>
-  <div class="head-right">
+  <div class="head-right" id="driver-fields">
     <div class="mode-switch" role="group" aria-label="Display mode">
       <button type="button" class="mode-btn" id="mode-history" aria-pressed="true">History</button>
       <button type="button" class="mode-btn mode-btn--live" id="mode-live" aria-pressed="false">● Live</button>
@@ -204,8 +258,10 @@ main>header,.context-bar{padding:var(--bar-pad)}
     <div class="filter"><span id="driver-label">Driver</span><select id="driver" hidden></select></div>
     <div class="filter"><span id="refDriver-label">Reference</span><select id="refDriver" hidden></select></div>
   </div>
+  <button type="button" id="mobile-filters" aria-expanded="false" aria-controls="context-controls"><span>Filters</span><small id="mobile-selection"></small></button>
 </header>
-<section class="context-bar" aria-label="Session context">
+<section id="context-controls" class="context-bar" aria-label="Session context">
+  <div id="mobile-fields"></div>
   <div class="filter gp-filter"><span id="meeting-label">GP</span><select id="meeting" hidden></select></div>
   <div class="filters" id="history-controls"><div class="filter"><span id="session-label">Session</span><select id="session" hidden></select></div>
     <div class="filter"><span id="lap-label">Lap</span><select id="lap" hidden></select></div>
@@ -881,9 +937,20 @@ $('live-g-lap').onchange = e => liveCabineCtrl?.jumpToLap?.(Number(e.target.valu
 $('live-g-scrub').oninput = e => liveCabineCtrl?.seek?.(Number(e.target.value));
 $('live-g-delay').oninput = e => liveCabineCtrl?.setDelay?.(Number(e.target.value));
 for (const btn of document.querySelectorAll('.tab-btn')) {
-  btn.onclick = () => switchTab(btn.dataset.tab);
+  btn.onclick = () => {
+    switchTab(btn.dataset.tab);
+    if (matchMedia('(max-width: 700px)').matches) {
+      setMobileFilters(false);
+      window.scrollTo(0, 0);
+    }
+  };
 }
 
+function setMobileFilters(open) {
+  document.querySelector('main').classList.toggle('filters-open', open);
+  $('mobile-filters').setAttribute('aria-expanded', String(open));
+}
+$('mobile-filters').onclick = () => setMobileFilters($('mobile-filters').getAttribute('aria-expanded') !== 'true');
 const pickerButtons = new Map();
 let closePicker = () => {};
 function syncPickers() {
@@ -893,6 +960,9 @@ function syncPickers() {
     const label = $(select.id + '-label')?.textContent || select.getAttribute('aria-label');
     button.setAttribute('aria-label', label + ' · ' + button.textContent);
   }
+  const driverName = $('driver').selectedOptions[0]?.textContent?.split(' · ').pop();
+  const lapLabel = liveMode ? 'Live' : $('lap').selectedOptions[0]?.textContent?.split(' · ')[0];
+  $('mobile-selection').textContent = [driverName, lapLabel].filter(Boolean).join(' · ');
 }
 function addDriverOption(list, teams, item, drv) {
   let group = teams.get(drv.team);
@@ -1037,11 +1107,29 @@ function installPicker(select) {
   button.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); } };
 }
 for (const id of ['meeting', 'session', 'driver', 'lap', 'refDriver', 'ref', 'rate']) installPicker($(id));
+// Keep one set of pickers, with the same reading and tab order on phones.
+const phoneLayout = matchMedia('(max-width: 700px)');
+const phoneFields = ['meeting','session','live-session','driver','lap','refDriver','ref'].map(id => {
+  const field = $(id).parentElement;
+  const anchor = document.createComment(id);
+  field.before(anchor);
+  if (['session','lap','ref'].includes(id)) field.classList.add('history-field');
+  return {field, anchor};
+});
+function arrangePhoneFields() {
+  closePicker();
+  for (const {field, anchor} of phoneFields) {
+    if (phoneLayout.matches) $('mobile-fields').append(field);
+    else anchor.after(field);
+  }
+}
+phoneLayout.addEventListener('change', arrangePhoneFields);
+arrangePhoneFields();
 syncPickers();
 
 function busy(message, retry) {
   $('mode-live').disabled = Boolean(message);
-  for (const field of document.querySelectorAll('.head-right .filter')) field.inert = Boolean(message);
+  for (const id of ['driver','refDriver']) $(id).parentElement.inert = Boolean(message);
   const inline = Boolean(rows?.length && message && !retry);
   $('notice').hidden = !message || inline;
   $('panels').setAttribute('aria-busy', String(inline));
