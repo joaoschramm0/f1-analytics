@@ -14,7 +14,10 @@ import (
 	"strings"
 )
 
-const chunkCacheControl = "public, max-age=31536000, immutable"
+const (
+	chunkCacheControl  = "public, max-age=31536000, immutable"
+	configCacheControl = "public, max-age=60, s-maxage=300, stale-while-revalidate=3600"
+)
 
 type chunkStore struct {
 	dir       string
@@ -37,6 +40,7 @@ func (s chunkStore) mode() string {
 }
 
 func (s chunkStore) config(w http.ResponseWriter, _ *http.Request) {
+	setSharedCacheControl(w, configCacheControl)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(struct {
 		ChunksBaseURL string `json:"chunksBaseUrl"`

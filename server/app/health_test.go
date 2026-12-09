@@ -56,11 +56,13 @@ func TestHealthz(t *testing.T) {
 }
 
 func TestReadCacheControl(t *testing.T) {
+	const wantCache = "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400"
 	handler := api{db: responseDatabase{row: responseRow{body: `{"ok":true}`}}}
 	for _, route := range []string{"meetings", "sessions", "session", "strategy", "race-context", "live/meta"} {
 		t.Run(route, func(t *testing.T) {
 			response := apiRequest(handler, "/api/v1/"+route+"?session_key=123")
-			if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "public, max-age=60" {
+			if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != wantCache ||
+				response.Header().Get("Vercel-CDN-Cache-Control") != wantCache {
 				t.Fatalf("status = %d, headers = %v", response.Code, response.Header())
 			}
 		})
@@ -76,7 +78,8 @@ func TestReadCacheControl(t *testing.T) {
 		{api{db: responseDatabase{row: responseRow{err: errors.New("database offline")}}}, "/api/v1/meetings", http.StatusInternalServerError},
 	} {
 		response := apiRequest(tc.handler, tc.target)
-		if response.Code != tc.status || response.Header().Get("Cache-Control") != "" {
+		if response.Code != tc.status || response.Header().Get("Cache-Control") != "" ||
+			response.Header().Get("Vercel-CDN-Cache-Control") != "" {
 			t.Errorf("%s returned status %d and headers %v", tc.target, response.Code, response.Header())
 		}
 	}

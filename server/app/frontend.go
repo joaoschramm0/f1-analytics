@@ -39,7 +39,7 @@ func (a api) router(frontend fs.FS) http.Handler {
 	router := http.NewServeMux()
 	a.registerRoutes(router)
 	router.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", readCacheControl)
+		w.Header().Set("Cache-Control", "public, max-age=60")
 		http.ServeFileFS(w, r, frontend, "index.html")
 	})
 	router.HandleFunc("GET /modules/{file}", serveStaticDir(frontend, "modules", ".js"))

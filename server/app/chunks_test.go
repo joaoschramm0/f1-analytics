@@ -13,11 +13,17 @@ import (
 )
 
 func TestChunksConfig(t *testing.T) {
+	const wantCache = "public, max-age=60, s-maxage=300, stale-while-revalidate=3600"
 	for _, tc := range []struct{ configured, want string }{
 		{"", ""},
 		{"https://chunks.example.test/base///", "https://chunks.example.test/base"},
 	} {
 		response := chunkRequest(newChunkStore("", tc.configured), "/api/v1/config", "")
+		for _, header := range []string{"Cache-Control", "Vercel-CDN-Cache-Control"} {
+			if value := response.Header().Get(header); value != wantCache {
+				t.Errorf("%s = %q, want %q", header, value, wantCache)
+			}
+		}
 		var body map[string]string
 		err := json.Unmarshal(response.Body.Bytes(), &body)
 		if response.Code != http.StatusOK || err != nil || len(body) != 1 || body["chunksBaseUrl"] != tc.want {

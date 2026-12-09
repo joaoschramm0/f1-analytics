@@ -1,0 +1,27 @@
+{
+  "name": "f1-analytics-chunks",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "cache": {
+    "enabled": true,
+    "cross_version_cache": false
+  },
+  "r2_buckets": [
+    {
+      "binding": "CHUNKS",
+      "bucket_name": "f1-analytics-chunks"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "CHUNK_LIMITER",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 240,
+        "period": 60
+      }
+    }
+  ]
+}

@@ -23,7 +23,7 @@ import (
 const (
 	databaseTimeout  = 15 * time.Second
 	defaultListen    = "127.0.0.1:8080"
-	readCacheControl = "public, max-age=60"
+	readCacheControl = "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400"
 )
 
 //go:embed catalog.sql
@@ -297,9 +297,15 @@ func (a api) query(w http.ResponseWriter, r *http.Request, cacheControl, unavail
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	if cacheControl != "" {
-		w.Header().Set("Cache-Control", cacheControl)
+		setSharedCacheControl(w, cacheControl)
 	}
 	_, _ = w.Write(result)
+}
+
+// Vercel consumes s-maxage unless a CDN-specific cache header is also set.
+func setSharedCacheControl(w http.ResponseWriter, policy string) {
+	w.Header().Set("Cache-Control", policy)
+	w.Header().Set("Vercel-CDN-Cache-Control", policy)
 }
 
 func writeQueryError(w http.ResponseWriter, r *http.Request, err error, unavailable string) {
