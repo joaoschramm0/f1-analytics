@@ -58,10 +58,15 @@ header{min-height:48px;justify-content:space-between;flex-wrap:wrap}
 .panel{background:var(--panel);min-height:0;min-width:0;padding:clamp(10px,1.1vw,16px);display:flex;flex-direction:column;gap:8px}
 .row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .map{background:radial-gradient(ellipse at 50% 51%,#222226 0,#151517 72%)}
-.map svg,.chart{width:100%;min-height:0;flex:1}
-.map svg{background-image:radial-gradient(#ffffff12 .7px,transparent .8px);background-size:13px 13px}
+.map-stage,.chart{width:100%;min-height:0;flex:1}
+.map-stage{position:relative;overflow:hidden;background-image:radial-gradient(#ffffff12 .7px,transparent .8px);background-size:13px 13px}
 .legend{display:flex;align-items:center;gap:7px}
 .legend i{height:4px;width:70px;background:linear-gradient(90deg,#747cab,#ffb07f,#ff4444)}
+#map{display:block;width:100%;height:100%}
+.map-overview{position:absolute;left:8px;bottom:8px;width:clamp(94px,25%,150px);padding:6px 8px;background:#151517ed;border:1px solid var(--overlay-line);border-radius:5px;pointer-events:none}
+.map-overview small{display:block;font:10px var(--mono);color:var(--dim)}
+.map-overview svg{display:block;width:100%;height:clamp(46px,6vh,72px)}
+.map-wind{position:absolute;top:5px;right:5px;width:65px;height:70px;pointer-events:none}
 .mapfoot{display:flex;align-items:center;justify-content:space-between;gap:4px}
 .chart text,#map text{font-family:var(--mono);fill:#bdbdc2}
 .chart{min-height:64px}
@@ -97,8 +102,8 @@ td button{font:inherit;border:0;padding:3px 6px;background:transparent;text-deco
 #play{background:var(--red);color:#111;font-weight:700;min-width:110px}
 .transport output{font:13px var(--mono);white-space:nowrap}
 @media(min-width:1700px){table,small{font-size:13px}th,td{padding:7px 4px}}
-@media(max-width:1050px){main{height:auto;min-height:100dvh}.workspace{overflow:visible}.grid{grid-template-columns:1fr 1.15fr}.right{grid-column:1/-1;grid-template:240px / 1fr 1fr}.map svg{min-height:220px}.chart{min-height:110px}.transport{position:sticky;bottom:0;z-index:2}}
-@media(max-width:640px){.grid{display:flex;flex-direction:column}.filters{align-items:flex-start}.filters{width:100%;flex-wrap:wrap;gap:8px}.right{grid-template:240px 240px / 1fr}.transport{flex-wrap:wrap;gap:7px}.transport input{order:4;flex-basis:100%}.map svg{height:240px;flex:auto}.chart{height:140px;flex:auto}.mapfoot{flex-wrap:wrap}.panel{padding:12px}.transport output{margin-left:auto}.tabs{width:100%;overflow-x:auto}.cockpit{grid-template-columns:1fr 1fr}}
+@media(max-width:1050px){main{height:auto;min-height:100dvh}.workspace{overflow:visible}.grid{grid-template-columns:1fr 1.15fr}.right{grid-column:1/-1;grid-template:240px / 1fr 1fr}.map-stage{min-height:220px}.chart{min-height:110px}.transport{position:sticky;bottom:0;z-index:2}}
+@media(max-width:640px){.grid{display:flex;flex-direction:column}.filters{align-items:flex-start}.filters{width:100%;flex-wrap:wrap;gap:8px}.right{grid-template:240px 240px / 1fr}.transport{flex-wrap:wrap;gap:7px}.transport input{order:4;flex-basis:100%}.map-stage{height:240px;flex:auto}.chart{height:140px;flex:auto}.mapfoot{flex-wrap:wrap}.panel{padding:12px}.transport output{margin-left:auto}.tabs{width:100%;overflow-x:auto}.cockpit{grid-template-columns:1fr 1fr}}
 #notice{position:fixed;inset:120px 0 54px;display:grid;place-items:center;background:var(--bg);z-index:3;text-align:center;padding:24px}
 #notice[hidden]{display:none}#retry{margin-top:12px}
 @media(max-width:640px){#notice{inset:190px 0 90px}}
@@ -228,7 +233,11 @@ main>header,.context-bar{padding:var(--bar-pad)}
       <div class="col left">
         <section class="panel map">
           <div class="row"><h2>Track position</h2><small id="distance"></small></div>
-          <svg id="map" viewBox="-22 -22 224 224" role="img" aria-label="Track map with numbered turns, speed, wind and driver position"></svg>
+          <div class="map-stage">
+            <svg id="map" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Driver view with numbered turns and speed by track position"></svg>
+            <div class="map-overview"><small>Full circuit</small><svg id="map-overview" role="img" aria-label="Driver position on the full circuit"><use href="#telemetry-route"></use><circle id="overview-driver" r="4.6" fill="white" stroke="#141416" stroke-width="1.8"/></svg></div>
+            <svg id="map-wind" class="map-wind" viewBox="144 1 36 40" aria-label="Track wind"></svg>
+          </div>
           <div class="mapfoot"><small class="legend">100<i></i>320 km/h</small><small>Grey indicates missing data</small></div>
         </section>
         <section class="panel cockpit">
@@ -350,24 +359,34 @@ function delta(f){const a=atDistance(trace,f,0),b=atDistance(base,f,0);return a=
 function position(f){let i=lower(fractions,f,x=>x);if(!i)return race.track[0];let a=race.track[i-1],b=race.track[i%race.track.length],t=(f-fractions[i-1])/((fractions[i]??1)-fractions[i-1]);return a.map((v,k)=>v+(b[k]-v)*t)}
 function mapColor(v){const t=Math.max(0,Math.min(1,(v-100)/220)),colors=[[116,124,171],[255,176,127],[255,68,68]],j=t<.5?0:1;return 'rgb('+colors[j].map((a,k)=>Math.round(a+(colors[j+1][k]-a)*(t*2-j))).join(',')+')'}
 
+let cameraSpan = 90;
 function drawMap(){
   const m = $('map');
   m.replaceChildren();
-  svg(m,'polygon',{points:race.track.map(p=>p.join(',')).join(' '),fill:'none',stroke:'#58575c','stroke-width':3.2});
+  const route = svg(m,'g',{id:'telemetry-route'});
+  const xs = race.track.map(p => p[0]), ys = race.track.map(p => p[1]);
+  const left = Math.min(...xs), top = Math.min(...ys);
+  const width = Math.max(...xs) - left, height = Math.max(...ys) - top;
+  const span = Math.max(width, height, 1);
+  const padding = span * .055;
+  cameraSpan = span * .58;
+  $('map-overview').setAttribute('viewBox', [left-padding, top-padding, width+2*padding, height+2*padding].join(' '));
+  svg(route,'polygon',{points:race.track.map(p=>p.join(',')).join(' '),fill:'none',stroke:'#58575c','stroke-width':2.1});
   for(let j=0;j<400;j++){
     const f=j/400, v=atDistance(trace,(j+.5)/400,2);
     if(v==null) continue;
     const [x1,y1]=position(f), [x2,y2]=position((j+1)/400);
-    svg(m,'line',{x1,y1,x2,y2,stroke:mapColor(v),'stroke-width':3.2,'stroke-linecap':'round'});
+    svg(route,'line',{x1,y1,x2,y2,stroke:mapColor(v),'stroke-width':2.1,'stroke-linecap':'round'});
   }
   for(const [n,f] of race.corners){
     const [x,y]=position(f), dx=n===13?-7:n===14?-12:x<88?-8:8, dy=n===13?-6:y<85?-5:8;
-    const t=svg(m,'text',{x:x+dx,y:y+dy,'text-anchor':'middle','font-size':6.5,stroke:'#171719','stroke-width':2,'paint-order':'stroke'},n);
+    const t=svg(m,'text',{x:x+dx,y:y+dy,'text-anchor':'middle','font-size':4.4,stroke:'#171719','stroke-width':2,'paint-order':'stroke'},n);
     t.setAttribute('aria-hidden','true');
   }
-  marker = svg(m,'circle',{r:4.4,fill:'white',stroke:'#141416','stroke-width':1.5});
+  marker = svg(m,'circle',{r:2.3,fill:'white',stroke:'#141416','stroke-width':1.5});
+  $('map-wind').replaceChildren();
   if (window.F1Modules?.race?.renderWindOverlay && raceContextData?.weather?.length) {
-    window.F1Modules.race.renderWindOverlay(m, raceContextData.weather);
+    window.F1Modules.race.renderWindOverlay($('map-wind'), raceContextData.weather);
   }
 }
 
@@ -542,6 +561,9 @@ function paint(t){
   const [x, y] = position(f);
   marker.setAttribute('cx', x);
   marker.setAttribute('cy', y);
+  $('overview-driver').setAttribute('cx', x);
+  $('overview-driver').setAttribute('cy', y);
+  $('map').setAttribute('viewBox', [x-cameraSpan/2, y-cameraSpan/2, cameraSpan, cameraSpan].join(' '));
   for (const move of lines) move(f);
   $('instant').textContent = signed(d) + (d == null ? '' : 's');
   $('instant').className = tone(d);
