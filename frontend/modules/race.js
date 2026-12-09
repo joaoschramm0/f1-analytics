@@ -46,7 +46,7 @@
     const val = toNum(n);
     if (val == null) return '—';
     const d = decimals == null ? 0 : decimals;
-    return val.toLocaleString('pt-BR', {
+    return val.toLocaleString('en-US', {
       minimumFractionDigits: d,
       maximumFractionDigits: d,
     });
@@ -77,14 +77,14 @@
     const mins = Math.floor((totalMs % 3600000) / 60000);
     const secs = Math.floor((totalMs % 60000) / 1000);
     const ms = totalMs % 1000;
-    const secStr = `${String(secs).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+    const secStr = `${String(secs).padStart(2, '0')}.${String(ms).padStart(3, '0')}`;
     if (hours > 0) {
       return `${hours}:${String(mins).padStart(2, '0')}:${secStr}`;
     }
     if (mins > 0) {
       return `${mins}:${secStr}`;
     }
-    return `${secs},${String(ms).padStart(3, '0')} s`;
+    return `${secs}.${String(ms).padStart(3, '0')}s`;
   }
 
   function fmtGap(gapRaw, gapS, isLeader) {
@@ -92,17 +92,23 @@
       const raw = String(gapRaw).trim();
       const numeric = Number(raw);
       if (Number.isFinite(numeric)) {
-        if (numeric === 0) return isLeader ? 'Líder' : '0,000 s';
-        return `+${fmtNum(Math.abs(numeric), 3)} s`;
+        if (numeric === 0) return isLeader ? 'Leader' : '0.000s';
+        return `+${fmtNum(Math.abs(numeric), 3)}s`;
       }
-      return raw;
+      return fmtRawGap(raw);
     }
     const g = toNum(gapS);
     if (g != null) {
-      if (g === 0) return isLeader ? 'Líder' : '0,000 s';
-      return `+${fmtNum(Math.abs(g), 3)} s`;
+      if (g === 0) return isLeader ? 'Leader' : '0.000s';
+      return `+${fmtNum(Math.abs(g), 3)}s`;
     }
-    return isLeader ? 'Líder' : '—';
+    return isLeader ? 'Leader' : '—';
+  }
+
+  function fmtRawGap(raw) {
+    return String(raw).replace(/\b(\d+)\s+VOLTAS?$/i, (_, laps) =>
+      laps + (laps === '1' ? ' lap' : ' laps')
+    );
   }
 
   function normalizeColor(raw) {
@@ -116,7 +122,7 @@
   function cardinalDirection(deg) {
     const d = toNum(deg);
     if (d == null) return '';
-    const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+    const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
     const idx = Math.round((((d % 360) + 360) % 360) / 45) % 8;
     return dirs[idx];
   }
@@ -165,7 +171,7 @@
     }
     return {
       number: num,
-      name: num != null ? `Piloto #${num}` : '—',
+      name: num != null ? `Driver #${num}` : '—',
       acronym: num != null ? `#${num}` : '—',
       team: '',
       teamColour: '#8a8a93',
@@ -204,16 +210,16 @@
     if (!containerEl) return;
     const latest = sortByTime(weather).at(-1);
     if (!latest) {
-      containerEl.textContent = 'Clima indisponível';
+      containerEl.textContent = 'Weather unavailable';
       return;
     }
-    const temperature = n => toNum(n) == null ? '—' : toNum(n).toLocaleString('pt-BR') + '°C';
+    const temperature = n => toNum(n) == null ? '—' : toNum(n).toLocaleString('en-US') + '°C';
     const rain = toNum(latest.rainfall);
     containerEl.textContent = [
-      'Pista ' + temperature(latest.trackTemp),
-      'Ar ' + temperature(latest.airTemp),
-      rain == null ? 'Chuva —' : rain > 0 ? 'Chuva' : 'Seco',
-      fmtNum(latest.windSpeed, 1) + ' m/s'
+      'Track ' + temperature(latest.trackTemp),
+      'Air ' + temperature(latest.airTemp),
+      rain == null ? 'Rain —' : rain > 0 ? 'Rain' : 'Dry',
+      'Wind ' + fmtNum(latest.windSpeed, 1) + ' m/s'
     ].join(' · ');
   }
 
@@ -237,7 +243,7 @@
       class: 'rc-wind-overlay',
       'data-rc-wind': 'true',
       transform: 'translate(162, 18)',
-      'aria-label': `Vento ${fmtNum(speed, 1)} m/s ${cardinalDirection(deg)}`,
+      'aria-label': `Wind ${fmtNum(speed, 1)} m/s ${cardinalDirection(deg)}`,
     });
 
     // Subtle compass dial
@@ -314,7 +320,7 @@
   function renderWeatherChartPanel(weather) {
     const panel = el('section', 'rc-panel rc-weather-panel');
     const head = el('div', 'rc-panel-head');
-    head.appendChild(el('h2', 'rc-panel-title', 'Clima ao longo da sessão'));
+    head.appendChild(el('h2', 'rc-panel-title', 'Session Weather'));
 
     const samples = sortByTime(weather).filter((s) => parseTs(s.recordedAt) != null);
     const hasRain = samples.some((s) => (toNum(s.rainfall) || 0) > 0);
@@ -328,14 +334,14 @@
       item.appendChild(document.createTextNode(label));
       legend.appendChild(item);
     }
-    addLegend('Pista °C', COLOR_RED, false);
-    addLegend('Ar °C', COLOR_SKY, false);
-    if (hasRain) addLegend('Chuva', COLOR_SKY, true);
+    addLegend('Track °C', COLOR_RED, false);
+    addLegend('Air °C', COLOR_SKY, false);
+    if (hasRain) addLegend('Rain', COLOR_SKY, true);
     head.appendChild(legend);
     panel.appendChild(head);
 
     if (samples.length < 2) {
-      panel.appendChild(createEmptyBox('Dados meteorológicos insuficientes para traçar o gráfico da sessão.'));
+      panel.appendChild(createEmptyBox('Too little weather data to plot this session.'));
       return panel;
     }
 
@@ -348,7 +354,7 @@
     const allTemps = [...trackVals, ...airVals];
 
     if (allTemps.length === 0) {
-      panel.appendChild(createEmptyBox('Temperaturas indisponíveis para esta sessão.'));
+      panel.appendChild(createEmptyBox('No temperature data for this session.'));
       return panel;
     }
 
@@ -374,7 +380,7 @@
         class: 'rc-chart',
         viewBox: `0 0 ${W} ${H}`,
         role: 'img',
-        'aria-label': 'Evolução das temperaturas da pista e do ar ao longo da sessão',
+        'aria-label': 'Track and air temperatures throughout the session',
       });
 
       // Rainfall highlight bands
@@ -456,17 +462,17 @@
     const foot = el('div', 'rc-chart-foot');
 
     if (trackVals.length) {
-      foot.appendChild(el('span', null, `Pista: ${fmtNum(Math.min(...trackVals), 1)}–${fmtNum(Math.max(...trackVals), 1)} °C`));
+      foot.appendChild(el('span', null, `Track: ${fmtNum(Math.min(...trackVals), 1)}–${fmtNum(Math.max(...trackVals), 1)} °C`));
     }
     if (airVals.length) {
-      foot.appendChild(el('span', null, `Ar: ${fmtNum(Math.min(...airVals), 1)}–${fmtNum(Math.max(...airVals), 1)} °C`));
+      foot.appendChild(el('span', null, `Air: ${fmtNum(Math.min(...airVals), 1)}–${fmtNum(Math.max(...airVals), 1)} °C`));
     }
     if (humVals.length) {
       const avgHum = humVals.reduce((a, b) => a + b, 0) / humVals.length;
-      foot.appendChild(el('span', null, `Umidade méd.: ${fmtNum(avgHum, 0)}%`));
+      foot.appendChild(el('span', null, `Average humidity: ${fmtNum(avgHum, 0)}%`));
     }
     if (windVals.length) {
-      foot.appendChild(el('span', null, `Vento máx.: ${fmtNum(Math.max(...windVals), 1)} m/s`));
+      foot.appendChild(el('span', null, `Peak wind: ${fmtNum(Math.max(...windVals), 1)} m/s`));
     }
     panel.appendChild(foot);
 
@@ -478,21 +484,21 @@
     const cat = (ev.category || '').trim().toUpperCase();
     const msg = (ev.message || '').trim().toUpperCase();
 
-    if (flag === 'DOUBLE YELLOW') return { label: 'DOUBLE YELLOW', cls: 'rc-flag--double-yellow' };
-    if (flag === 'YELLOW') return { label: 'YELLOW', cls: 'rc-flag--yellow' };
-    if (flag === 'GREEN') return { label: 'GREEN', cls: 'rc-flag--green' };
-    if (flag === 'RED') return { label: 'RED', cls: 'rc-flag--red' };
-    if (flag === 'BLACK AND WHITE') return { label: 'BLACK & WHITE', cls: 'rc-flag--bw' };
-    if (flag === 'CHEQUERED') return { label: 'CHEQUERED', cls: 'rc-flag--chequered' };
-    if (flag === 'BLUE') return { label: 'BLUE', cls: 'rc-flag--blue' };
-    if (flag === 'CLEAR') return { label: 'CLEAR', cls: 'rc-flag--green' };
+    if (flag === 'DOUBLE YELLOW') return { label: 'Double Yellow Flags', cls: 'rc-flag--double-yellow' };
+    if (flag === 'YELLOW') return { label: 'Yellow Flag', cls: 'rc-flag--yellow' };
+    if (flag === 'GREEN') return { label: 'Green Flag', cls: 'rc-flag--green' };
+    if (flag === 'RED') return { label: 'Red Flag', cls: 'rc-flag--red' };
+    if (flag === 'BLACK AND WHITE') return { label: 'Black and White Flag', cls: 'rc-flag--bw' };
+    if (flag === 'CHEQUERED') return { label: 'Chequered Flag', cls: 'rc-flag--chequered' };
+    if (flag === 'BLUE') return { label: 'Blue Flag', cls: 'rc-flag--blue' };
+    if (flag === 'CLEAR') return { label: 'Track Clear', cls: 'rc-flag--green' };
 
     if (cat === 'SAFETYCAR' || msg.includes('VIRTUAL SAFETY CAR') || msg.includes('VSC')) {
       const isVsc = msg.includes('VIRTUAL') || msg.includes('VSC');
-      return { label: isVsc ? 'VSC' : 'SC', cls: 'rc-flag--sc' };
+      return { label: isVsc ? 'VSC' : 'Safety Car', cls: 'rc-flag--sc' };
     }
     if (msg.includes('SAFETY CAR')) {
-      return { label: 'SC', cls: 'rc-flag--sc' };
+      return { label: 'Safety Car', cls: 'rc-flag--sc' };
     }
     if (flag) {
       return { label: flag, cls: 'rc-flag--neutral' };
@@ -534,15 +540,15 @@
   function renderRaceControlPanel(raceControl, selectedDriver, driverIndex, preferences) {
     const panel = el('section', 'rc-panel rc-rc-panel');
     const head = el('div', 'rc-panel-head');
-    head.appendChild(el('h2', 'rc-panel-title', 'Direção de Prova'));
+    head.appendChild(el('h2', 'rc-panel-title', 'Race Control'));
 
     const events = sortByTime(raceControl).reverse(); // newest first
-    const countBadge = el('span', 'rc-panel-meta', `${events.length} eventos`);
+    const countBadge = el('span', 'rc-panel-meta', `${events.length} events`);
     head.appendChild(countBadge);
     panel.appendChild(head);
 
     if (events.length === 0) {
-      panel.appendChild(createEmptyBox('Nenhuma mensagem da Direção de Prova registrada nesta sessão.'));
+      panel.appendChild(createEmptyBox('No Race Control messages recorded in this session.'));
       return panel;
     }
 
@@ -551,13 +557,13 @@
 
     const pillsWrap = el('div', 'rc-pills');
     pillsWrap.setAttribute('role', 'group');
-    pillsWrap.setAttribute('aria-label', 'Filtrar mensagens da Direção de Prova');
+    pillsWrap.setAttribute('aria-label', 'Filter Race Control messages');
 
     const filters = [
-      { id: 'all', label: 'Todos' },
-      { id: 'flags', label: 'Bandeiras' },
+      { id: 'all', label: 'All' },
+      { id: 'flags', label: 'Flags' },
       { id: 'sc', label: 'SC / VSC' },
-      { id: 'driver', label: selInfo.acronym && toNum(selectedDriver) != null ? `Piloto (${selInfo.acronym})` : 'Piloto' },
+      { id: 'driver', label: selInfo.acronym && toNum(selectedDriver) != null ? `Driver (${selInfo.acronym})` : 'Driver' },
     ];
 
     const listEl = el('div', 'rc-rc-list');
@@ -572,10 +578,10 @@
         return true;
       });
 
-      countBadge.textContent = `${filtered.length} / ${events.length} eventos`;
+      countBadge.textContent = `${filtered.length} / ${events.length} events`;
 
       if (filtered.length === 0) {
-        listEl.appendChild(createEmptyBox('Nenhum evento encontrado para este filtro.'));
+        listEl.appendChild(createEmptyBox('No events match this filter.'));
         return;
       }
 
@@ -586,7 +592,7 @@
 
         const badges = el('div', 'rc-rc-badges');
         if (toNum(ev.lap) != null) {
-          badges.appendChild(el('span', 'rc-lap-tag', `V${toNum(ev.lap)}`));
+          badges.appendChild(el('span', 'rc-lap-tag', `L${toNum(ev.lap)}`));
         }
         const badge = classifyFlagBadge(ev);
         if (badge) {
@@ -624,7 +630,7 @@
   function renderPositionsPanel(positions, startingGrid, results, selectedDriver, driverIndex, session) {
     const panel = el('section', 'rc-panel rc-positions-panel rc-span-2');
     const head = el('div', 'rc-panel-head');
-    head.appendChild(el('h2', 'rc-panel-title', 'Evolução de Posições'));
+    head.appendChild(el('h2', 'rc-panel-title', 'Position Chart'));
 
     const selNum = toNum(selectedDriver);
     const gridArr = Array.isArray(startingGrid) ? startingGrid : [];
@@ -638,17 +644,17 @@
     if (gridRow && resRow && toNum(gridRow.position) != null) {
       const gPos = toNum(gridRow.position);
       if (resRow.dsq) {
-        kpiRow.appendChild(createKpi('Grid → Chegada', `P${gPos} → DSQ`, 'rc-loss'));
+        kpiRow.appendChild(createKpi('Grid to Finish', `P${gPos} → DSQ`, 'rc-loss'));
       } else if (resRow.dns) {
-        kpiRow.appendChild(createKpi('Grid → Chegada', `P${gPos} → DNS`, 'rc-loss'));
+        kpiRow.appendChild(createKpi('Grid to Finish', `P${gPos} → DNS`, 'rc-loss'));
       } else if (resRow.dnf) {
-        kpiRow.appendChild(createKpi('Grid → Chegada', `P${gPos} → DNF`, 'rc-loss'));
+        kpiRow.appendChild(createKpi('Grid to Finish', `P${gPos} → DNF`, 'rc-loss'));
       } else if (toNum(resRow.position) != null) {
         const fPos = toNum(resRow.position);
         const delta = gPos - fPos; // positive = gained positions
         const deltaStr = delta > 0 ? `+${delta} pos` : delta < 0 ? `${delta} pos` : '0 pos';
         const tone = delta > 0 ? 'rc-gain' : delta < 0 ? 'rc-loss' : 'rc-dim';
-        kpiRow.appendChild(createKpi(session?.live ? 'Grid → Atual' : 'Grid → Chegada', `P${gPos} → P${fPos} (${deltaStr})`, tone));
+        kpiRow.appendChild(createKpi(session?.live ? 'Grid to Current Position' : 'Grid to Finish', `P${gPos} → P${fPos} (${deltaStr})`, tone));
       }
     }
     head.appendChild(kpiRow);
@@ -660,8 +666,8 @@
 
     if (posArr.length === 0) {
       const msg = isRaceLike
-        ? 'Sem registros de evolução de posições disponíveis para esta sessão.'
-        : 'Evolução de posições em pista disponível apenas em sessões de Corrida / Sprint.';
+        ? 'No position history for this session.'
+        : 'Position history is available in Race and Sprint sessions only.';
       panel.appendChild(createEmptyBox(msg));
       return panel;
     }
@@ -689,7 +695,7 @@
     }
 
     if (seriesByDriver.size === 0 || !Number.isFinite(tMin)) {
-      panel.appendChild(createEmptyBox('Sem amostras válidas de posição para traçar o gráfico.'));
+      panel.appendChild(createEmptyBox('No valid position samples to plot.'));
       return panel;
     }
 
@@ -762,7 +768,7 @@
         class: 'rc-chart',
         viewBox: `0 0 ${W} ${H}`,
         role: 'img',
-        'aria-label': 'Evolução de posições ao longo da corrida',
+        'aria-label': 'Positions throughout the race',
       });
 
       // Horizontal gridlines for key positions (P1, P5, P10, P15, P20/max)
@@ -892,7 +898,7 @@
     const selSw = el('span', 'rc-legend-swatch');
     selSw.style.color = COLOR_RED;
     selItem.appendChild(selSw);
-    selItem.appendChild(document.createTextNode(`${selInfo.acronym} (selecionado)`));
+    selItem.appendChild(document.createTextNode(`${selInfo.acronym} (selected)`));
     legend.appendChild(selItem);
 
     if (teammateNum != null && seriesByDriver.has(teammateNum)) {
@@ -901,25 +907,25 @@
       const tmSw = el('span', 'rc-legend-swatch');
       tmSw.style.color = tmInfo.teamColour;
       tmItem.appendChild(tmSw);
-      tmItem.appendChild(document.createTextNode(`${tmInfo.acronym} (companheiro)`));
+      tmItem.appendChild(document.createTextNode(`${tmInfo.acronym} (teammate)`));
       legend.appendChild(tmItem);
     }
     if (top3Nums.length > 0) {
       const topItem = el('span', 'rc-legend-item');
-      topItem.appendChild(document.createTextNode('Top 3 destacado · Demais em cinza'));
+      topItem.appendChild(document.createTextNode('Top three highlighted · Other drivers in grey'));
       legend.appendChild(topItem);
     }
     panel.appendChild(legend);
 
     const expand = el('button', 'expand-chart');
     expand.type = 'button';
-    expand.title = 'Expandir Evolução de Posições';
+    expand.title = 'Expand Position Chart';
     expand.setAttribute('aria-label', expand.title);
     const icon = svgEl(expand, 'svg', {viewBox: '0 0 16 16', width: 14, height: 14, 'aria-hidden': 'true', focusable: 'false'});
     svgEl(icon, 'use', {href: '#expand-arrows'});
     expand.onclick = () => {
       let enlarged;
-      const content = window.F1Modules.telemetry.openChart('Evolução de Posições', () => chartSizes.unobserve(enlarged));
+      const content = window.F1Modules.telemetry.openChart('Position Chart', () => chartSizes.unobserve(enlarged));
       enlarged = responsiveChart(content, chartRenderers.get(wrap));
       enlarged.classList.add('expanded-positions');
       content.append(legend.cloneNode(true));
@@ -931,7 +937,7 @@
   function renderIntervalsPanel(intervals, selectedDriver, driverIndex) {
     const panel = el('section', 'rc-panel rc-intervals-panel');
     const head = el('div', 'rc-panel-head');
-    head.appendChild(el('h2', 'rc-panel-title', 'Intervalos & Zona de DRS'));
+    head.appendChild(el('h2', 'rc-panel-title', 'Intervals & DRS Range'));
 
     const selNum = toNum(selectedDriver);
     const selInfo = getDriverInfo(driverIndex, selNum);
@@ -948,9 +954,9 @@
       const drsCount = validInts.filter((v) => v > 0 && v <= 1.0).length;
       const drsPct = validInts.length > 0 ? (drsCount / validInts.length) * 100 : 0;
 
-      kpiRow.appendChild(createKpi('Gap líder', gapText));
-      kpiRow.appendChild(createKpi('Intervalo', intText));
-      kpiRow.appendChild(createKpi('Em DRS', `${fmtNum(drsPct, 0)}%`, drsPct > 0 ? 'rc-gain' : 'rc-dim'));
+      kpiRow.appendChild(createKpi('Gap to Leader', gapText));
+      kpiRow.appendChild(createKpi('Interval', intText));
+      kpiRow.appendChild(createKpi('In DRS Range', `${fmtNum(drsPct, 0)}%`, drsPct > 0 ? 'rc-gain' : 'rc-dim'));
     }
     head.appendChild(kpiRow);
     panel.appendChild(head);
@@ -961,8 +967,8 @@
 
     if (plotPoints.length < 2) {
       const note = driverRows.length > 0
-        ? `${selInfo.acronym} sem série de intervalo para o carro à frente (líder ou dados insuficientes).`
-        : 'Sem amostras de intervalo para este piloto nesta sessão.';
+        ? `${selInfo.acronym} has no interval data to the car ahead.`
+        : 'No interval samples for this driver in this session.';
       panel.appendChild(createEmptyBox(note));
       return panel;
     }
@@ -991,7 +997,7 @@
         class: 'rc-chart',
         viewBox: `0 0 ${W} ${H}`,
         role: 'img',
-        'aria-label': `Intervalo de ${selInfo.acronym} para o carro à frente com zona de DRS destacada`,
+        'aria-label': `Interval from ${selInfo.acronym} to the car ahead, with DRS range highlighted`,
       });
 
       // Shaded DRS zone (0 to 1.0s)
@@ -1030,7 +1036,7 @@
         'text-anchor': 'end',
         'font-size': 11,
         fill: COLOR_GAIN,
-      }, 'ZONA DRS < 1,0 s');
+      }, 'DRS RANGE < 1.0s');
 
       // X-axis time ticks
       const xTicks = 4;
@@ -1060,8 +1066,8 @@
     });
 
     const foot = el('div', 'rc-chart-foot');
-    foot.appendChild(el('span', null, `Piloto: ${selInfo.acronym}`));
-    foot.appendChild(el('span', null, `Escala limitada a ${fmtNum(yMax, 0)} s para leitura da faixa DRS`));
+    foot.appendChild(el('span', null, `Driver: ${selInfo.acronym}`));
+    foot.appendChild(el('span', null, `Scale capped at ${fmtNum(yMax, 0)}s to show DRS range`));
     panel.appendChild(foot);
 
     return panel;
@@ -1070,7 +1076,7 @@
   function renderOvertakesPanel(overtakes, selectedDriver, driverIndex, preferences) {
     const panel = el('section', 'rc-panel rc-overtakes-panel');
     const head = el('div', 'rc-panel-head');
-    head.appendChild(el('h2', 'rc-panel-title', 'Ultrapassagens'));
+    head.appendChild(el('h2', 'rc-panel-title', 'Overtakes'));
 
     const allEvents = sortByTime(overtakes).reverse(); // newest first
     const selNum = toNum(selectedDriver);
@@ -1086,17 +1092,17 @@
 
     const kpiRow = el('div', 'rc-kpi-row');
     if (allEvents.length > 0 && selNum != null) {
-      kpiRow.appendChild(createKpi('Feitas', `+${madeCount}`, madeCount > 0 ? 'rc-gain' : 'rc-dim'));
-      kpiRow.appendChild(createKpi('Sofridas', `-${sufferedCount}`, sufferedCount > 0 ? 'rc-loss' : 'rc-dim'));
+      kpiRow.appendChild(createKpi('Made', `+${madeCount}`, madeCount > 0 ? 'rc-gain' : 'rc-dim'));
+      kpiRow.appendChild(createKpi('Lost', `-${sufferedCount}`, sufferedCount > 0 ? 'rc-loss' : 'rc-dim'));
       kpiRow.appendChild(
-        createKpi('Saldo', net > 0 ? `+${net}` : String(net), net > 0 ? 'rc-gain' : net < 0 ? 'rc-loss' : 'rc-dim')
+        createKpi('Net', net > 0 ? `+${net}` : String(net), net > 0 ? 'rc-gain' : net < 0 ? 'rc-loss' : 'rc-dim')
       );
     }
     head.appendChild(kpiRow);
     panel.appendChild(head);
 
     if (allEvents.length === 0) {
-      panel.appendChild(createEmptyBox('Nenhuma ultrapassagem registrada nesta sessão.'));
+      panel.appendChild(createEmptyBox('No overtakes recorded in this session.'));
       return panel;
     }
 
@@ -1104,7 +1110,7 @@
 
     const pillsWrap = el('div', 'rc-pills');
     pillsWrap.setAttribute('role', 'group');
-    pillsWrap.setAttribute('aria-label', 'Filtrar ultrapassagens');
+    pillsWrap.setAttribute('aria-label', 'Filter overtakes');
 
     const listEl = el('div', 'rc-overtakes-list');
     const buttons = [];
@@ -1116,7 +1122,7 @@
         : allEvents;
 
       if (rows.length === 0) {
-        listEl.appendChild(createEmptyBox(`Nenhuma ultrapassagem envolvendo ${selInfo.acronym}.`));
+        listEl.appendChild(createEmptyBox(`No overtakes involving ${selInfo.acronym}.`));
         return;
       }
 
@@ -1146,8 +1152,8 @@
     }
 
     const filterDefs = [
-      { id: 'driver', label: selNum != null ? `Piloto (${selInfo.acronym})` : 'Piloto' },
-      { id: 'all', label: `Todas (${allEvents.length})` },
+      { id: 'driver', label: selNum != null ? `Driver (${selInfo.acronym})` : 'Driver' },
+      { id: 'all', label: `All (${allEvents.length})` },
     ];
 
     for (const f of filterDefs) {
@@ -1200,7 +1206,7 @@
         draw(enlarged, enlarged.clientWidth, enlarged.clientHeight);
       } else {
         chartRenderers.delete(enlarged);
-        enlarged.textContent = 'Sem posições neste instante.';
+        enlarged.textContent = 'No positions at this point in the session.';
       }
     }
     containerEl.appendChild(grid);
@@ -1208,7 +1214,7 @@
 
   /* ── 4. renderStandingsTab(containerEl, state) ──────────────────────────── */
 
-  function renderQualifyingTable(qualifying, results, selectedDriver, driverIndex) {
+  function renderQualifyingTable(qualifying, results, selectedDriver, driverIndex, isSprintQualifying) {
     const selNum = toNum(selectedDriver);
     const byDriver = new Map();
 
@@ -1261,11 +1267,11 @@
     const headRow = el('tr');
     const headers = [
       { text: 'Pos', left: true },
-      { text: 'Piloto', left: true },
-      { text: 'Equipe', left: true },
-      { text: 'Q1', left: false },
-      { text: 'Q2', left: false },
-      { text: 'Q3', left: false },
+      { text: 'Driver', left: true },
+      { text: 'Team', left: true },
+      { text: isSprintQualifying ? 'SQ1' : 'Q1', left: false },
+      { text: isSprintQualifying ? 'SQ2' : 'Q2', left: false },
+      { text: isSprintQualifying ? 'SQ3' : 'Q3', left: false },
       { text: 'Gap', left: false },
     ];
     for (const h of headers) {
@@ -1300,7 +1306,7 @@
       } else if (row.gapRaw != null || row.gapS != null) {
         gapText = fmtGap(row.gapRaw, row.gapS, false);
       } else if (poleTime != null && row.q3 != null) {
-        gapText = `+${fmtNum(row.q3 - poleTime, 3)} s`;
+        gapText = `+${fmtNum(row.q3 - poleTime, 3)}s`;
       } else {
         gapText = '—';
       }
@@ -1339,13 +1345,13 @@
     const headRow = el('tr');
     const headers = [
       { text: 'Pos', left: true },
-      { text: 'Piloto', left: true },
-      { text: 'Equipe', left: true },
-      { text: 'Voltas', left: false },
-      { text: 'Tempo / Gap', left: false },
+      { text: 'Driver', left: true },
+      { text: 'Team', left: true },
+      { text: 'Laps', left: false },
+      { text: 'Time / Gap', left: false },
       { text: 'Status', left: false },
     ];
-    if (showGridDelta) headers.push({ text: 'Grid Δ', left: false });
+    if (showGridDelta) headers.push({ text: 'Starting Grid Δ', left: false });
 
     for (const h of headers) {
       headRow.appendChild(el('th', h.left ? 'rc-col-left' : null, h.text));
@@ -1372,7 +1378,7 @@
       const isLeader = pos === 1 || idx === 0;
       let timeOrGap;
       if (row.dsq || row.dns || row.dnf) {
-        timeOrGap = row.gapRaw ? String(row.gapRaw) : '—';
+        timeOrGap = row.gapRaw ? fmtRawGap(row.gapRaw) : '—';
       } else if (isLeader && toNum(row.timeS) != null) {
         timeOrGap = fmtDuration(row.timeS);
       } else {
@@ -1415,12 +1421,12 @@
   function renderChampionshipDriversPanel(champDrivers, selectedDriver, driverIndex) {
     const panel = el('section', 'rc-panel');
     const head = el('div', 'rc-panel-head');
-    head.appendChild(el('h2', 'rc-panel-title', 'Campeonato de Pilotos'));
-    head.appendChild(el('span', 'rc-panel-meta', `${champDrivers.length} pilotos`));
+    head.appendChild(el('h2', 'rc-panel-title', "Drivers' Championship"));
+    head.appendChild(el('span', 'rc-panel-meta', `${champDrivers.length} drivers`));
     panel.appendChild(head);
 
     if (champDrivers.length === 0) {
-      panel.appendChild(createEmptyBox('Classificação de pilotos indisponível para esta sessão.'));
+      panel.appendChild(createEmptyBox("No drivers' championship standings for this session."));
       return panel;
     }
 
@@ -1438,10 +1444,10 @@
     const headRow = el('tr');
     for (const [text, left] of [
       ['Pos', true],
-      ['Piloto', true],
-      ['Antes', false],
-      ['Depois', false],
-      ['Ganho', false],
+      ['Driver', true],
+      ['Before', false],
+      ['After', false],
+      ['Points Gained', false],
       ['Δ Pos', false],
     ]) {
       headRow.appendChild(el('th', left ? 'rc-col-left' : null, text));
@@ -1500,12 +1506,12 @@
   function renderChampionshipTeamsPanel(champTeams, driverIndex) {
     const panel = el('section', 'rc-panel');
     const head = el('div', 'rc-panel-head');
-    head.appendChild(el('h2', 'rc-panel-title', 'Campeonato de Construtores'));
-    head.appendChild(el('span', 'rc-panel-meta', `${champTeams.length} equipes`));
+    head.appendChild(el('h2', 'rc-panel-title', "Constructors' Championship"));
+    head.appendChild(el('span', 'rc-panel-meta', `${champTeams.length} teams`));
     panel.appendChild(head);
 
     if (champTeams.length === 0) {
-      panel.appendChild(createEmptyBox('Classificação de construtores indisponível para esta sessão.'));
+      panel.appendChild(createEmptyBox("No constructors' championship standings for this session."));
       return panel;
     }
 
@@ -1522,10 +1528,10 @@
     const headRow = el('tr');
     for (const [text, left] of [
       ['Pos', true],
-      ['Equipe', true],
-      ['Antes', false],
-      ['Depois', false],
-      ['Ganho', false],
+      ['Team', true],
+      ['Before', false],
+      ['After', false],
+      ['Points Gained', false],
       ['Δ Pos', false],
     ]) {
       headRow.appendChild(el('th', left ? 'rc-col-left' : null, text));
@@ -1607,8 +1613,12 @@
     // Session Classification Panel
     const classPanel = el('section', 'rc-panel');
     const head = el('div', 'rc-panel-head');
-    head.appendChild(el('h2', 'rc-panel-title', 'Classificação da Sessão'));
-    const metaLabel = session.live ? 'Ao vivo' : [session.sessionName, session.sessionType].filter(Boolean).join(' · ');
+    head.appendChild(el('h2', 'rc-panel-title', 'Session Classification'));
+    const isSprintQualifying = /^sprint (qualifying|shootout)$/i.test(session.sessionName || session.sessionType || '');
+    const practice = /^practice ([123])$/i.exec(session.sessionName || '');
+    const sessionLabel = isSprintQualifying ? 'Sprint Qualifying'
+      : practice ? 'FP' + practice[1] : session.sessionName || session.sessionType;
+    const metaLabel = session.live ? 'Live' : sessionLabel;
     if (metaLabel) {
       head.appendChild(el('span', 'rc-panel-meta', metaLabel));
     }
@@ -1616,11 +1626,11 @@
 
     const isQualifying = /qualifying|shootout/i.test(session.sessionName || session.sessionType || '');
     if (qualifying.length > 0 || (isQualifying && results.length > 0)) {
-      classPanel.appendChild(renderQualifyingTable(qualifying, results, selectedDriver, driverIndex));
+      classPanel.appendChild(renderQualifyingTable(qualifying, results, selectedDriver, driverIndex, isSprintQualifying));
     } else if (results.length > 0) {
       classPanel.appendChild(renderResultsTable(results, startingGrid, selectedDriver, driverIndex));
     } else {
-      classPanel.appendChild(createEmptyBox('Classificação oficial ainda não disponível para esta sessão.'));
+      classPanel.appendChild(createEmptyBox('Official classification is unavailable for this session.'));
     }
     root.appendChild(classPanel);
 

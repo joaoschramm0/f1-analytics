@@ -8,19 +8,19 @@
   const GAP_THRESHOLD = 0.036;
 
   const SEGMENT_MAP = {
-    2051: { cls: 'f1-seg--purple', color: '#c084fc', label: 'Melhor geral' },
-    2049: { cls: 'f1-seg--green', color: '#5ee6a0', label: 'Melhor pessoal' },
-    2048: { cls: 'f1-seg--yellow', color: '#facc15', label: 'Mais lento' },
-    2064: { cls: 'f1-seg--pit', color: '#94a3b8', label: 'Pitlane' }
+    2051: { cls: 'f1-seg--purple', color: '#c084fc', label: 'Overall best' },
+    2049: { cls: 'f1-seg--green', color: '#5ee6a0', label: 'Personal best' },
+    2048: { cls: 'f1-seg--yellow', color: '#facc15', label: 'Slower' },
+    2064: { cls: 'f1-seg--pit', color: '#94a3b8', label: 'Pit lane' }
   };
-  const SEGMENT_DEFAULT = { cls: 'f1-seg--none', color: '#2d2d32', label: 'Sem dado' };
+  const SEGMENT_DEFAULT = { cls: 'f1-seg--none', color: '#2d2d32', label: 'No data' };
 
   const COMPOUND_INFO = {
-    SOFT: { label: 'Macio', cls: 'f1-tyre-dot--soft' },
-    MEDIUM: { label: 'Médio', cls: 'f1-tyre-dot--medium' },
-    HARD: { label: 'Duro', cls: 'f1-tyre-dot--hard' },
-    INTERMEDIATE: { label: 'Inter', cls: 'f1-tyre-dot--intermediate' },
-    WET: { label: 'Chuva', cls: 'f1-tyre-dot--wet' }
+    SOFT: { label: 'Soft', cls: 'f1-tyre-dot--soft' },
+    MEDIUM: { label: 'Medium', cls: 'f1-tyre-dot--medium' },
+    HARD: { label: 'Hard', cls: 'f1-tyre-dot--hard' },
+    INTERMEDIATE: { label: 'Intermediate', cls: 'f1-tyre-dot--intermediate' },
+    WET: { label: 'Wet', cls: 'f1-tyre-dot--wet' }
   };
 
   /* ------------------------------------------------------------------------
@@ -31,19 +31,12 @@
     return v != null && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
   }
 
-  function formatIntPt(n) {
-    const rounded = Math.round(Number(n));
-    const sign = rounded < 0 ? '-' : '';
-    const digits = String(Math.abs(rounded)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    return sign + digits;
+  function formatInt(n) {
+    return Math.round(Number(n)).toLocaleString('en-US');
   }
 
-  function formatDecPt(n, decimals) {
-    const d = decimals == null ? 1 : decimals;
-    const fixed = Number(n).toFixed(d);
-    const parts = fixed.split('.');
-    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    return parts.length > 1 ? parts[0] + ',' + parts[1] : parts[0];
+  function formatDecimal(n, decimals = 1) {
+    return Number(n).toLocaleString('en-US', {minimumFractionDigits: decimals, maximumFractionDigits: decimals});
   }
 
   function formatLapTime(seconds) {
@@ -52,7 +45,7 @@
     const mins = Math.floor(ms / 60000);
     const secs = Math.floor((ms % 60000) / 1000);
     const rem = ms % 1000;
-    return mins + ':' + String(secs).padStart(2, '0') + ',' + String(rem).padStart(3, '0');
+    return mins + ':' + String(secs).padStart(2, '0') + '.' + String(rem).padStart(3, '0');
   }
 
   function formatSigned(val, decimals, suffix) {
@@ -63,7 +56,7 @@
       return '0' + (suffix || '');
     }
     const prefix = n > 0 ? '+' : '';
-    const body = decimals > 0 ? formatDecPt(n, decimals) : formatIntPt(n);
+    const body = decimals > 0 ? formatDecimal(n, decimals) : formatInt(n);
     return prefix + body + (suffix || '');
   }
 
@@ -104,7 +97,7 @@
     }
     const rounded = Math.round(Number(val));
     const clampedPct = Math.max(0, Math.min(100, (rounded / RPM_MAX) * 100));
-    const text = formatIntPt(rounded);
+    const text = formatInt(rounded);
     return {
       text,
       pct: Math.round(clampedPct * 100) / 100,
@@ -173,9 +166,9 @@
     // Horizontal gridlines & Y-axis labels
     const yTicks = [
       { val: 0, label: '0', cls: 'f1-rpm-grid f1-rpm-grid--base' },
-      { val: 4500, label: '4,5k', cls: 'f1-rpm-grid' },
+      { val: 4500, label: '4.5k', cls: 'f1-rpm-grid' },
       { val: 9000, label: '9k', cls: 'f1-rpm-grid' },
-      { val: 13500, label: '13,5k', cls: 'f1-rpm-grid' }
+      { val: 13500, label: '13.5k', cls: 'f1-rpm-grid' }
     ];
 
     for (const tick of yTicks) {
@@ -239,7 +232,7 @@
           y: (top + bottom) / 2 + 4,
           class: 'f1-rpm-empty'
         },
-        'Sem dados de RPM'
+        'No RPM data'
       );
       svgEl.onpointerdown = null;
       return noop;
@@ -324,10 +317,10 @@
 
     const strip = el('div', 'f1-insight-strip');
 
-    /* --- Group 1: Velocidades --- */
+    /* --- Group 1: Speeds --- */
     const speedsGroup = el('section', 'f1-insight-group f1-insight-group--speeds');
     const speedsHead = el('div', 'f1-insight-head');
-    speedsHead.appendChild(el('h3', 'f1-insight-title', 'Velocidades'));
+    speedsHead.appendChild(el('h3', 'f1-insight-title', 'Speeds'));
     speedsHead.appendChild(el('span', 'f1-insight-unit', 'km/h'));
     speedsGroup.appendChild(speedsHead);
 
@@ -336,8 +329,8 @@
       { label: 'I1', a: lapA?.i1, b: lapB?.i1, dec: 0 },
       { label: 'I2', a: lapA?.i2, b: lapB?.i2, dec: 0 },
       { label: 'Speed Trap', a: lapA?.st, b: lapB?.st, dec: 0 },
-      { label: 'Vel. Máx', a: lapA?.speedMax, b: lapB?.speedMax, dec: 0 },
-      { label: 'Vel. Média', a: lapA?.speedAvg, b: lapB?.speedAvg, dec: 1 }
+      { label: 'Top speed', a: lapA?.speedMax, b: lapB?.speedMax, dec: 0 },
+      { label: 'Average speed', a: lapA?.speedAvg, b: lapB?.speedAvg, dec: 1 }
     ];
 
     for (const m of speedMetrics) {
@@ -345,8 +338,8 @@
       const hasB = isFiniteNum(m.b);
       const valText = hasA
         ? m.dec > 0
-          ? formatDecPt(m.a, m.dec)
-          : formatIntPt(m.a)
+          ? formatDecimal(m.a, m.dec)
+          : formatInt(m.a)
         : '—';
       let deltaText = '';
       let toneCls = '';
@@ -360,10 +353,10 @@
     speedsGroup.appendChild(speedGrid);
     strip.appendChild(speedsGroup);
 
-    /* --- Group 2: Volta Ideal Teórica --- */
+    /* --- Group 2: Theoretical best lap --- */
     const idealGroup = el('section', 'f1-insight-group f1-insight-group--ideal');
     const idealHead = el('div', 'f1-insight-head');
-    idealHead.appendChild(el('h3', 'f1-insight-title', 'Volta Ideal'));
+    idealHead.appendChild(el('h3', 'f1-insight-title', 'Ideal lap'));
 
     if (
       isTwoDriverMode &&
@@ -372,7 +365,7 @@
     ) {
       const diffIdeal = Number(driverA.theoreticalBest) - Number(driverB.theoreticalBest);
       const refAcronym = driverB?.acronym ? String(driverB.acronym) : 'Ref';
-      const vsText = 'vs ' + refAcronym + ' ' + formatSigned(diffIdeal, 3, ' s');
+      const vsText = 'vs ' + refAcronym + ' ' + formatSigned(diffIdeal, 3, 's');
       idealHead.appendChild(
         el('span', 'f1-insight-unit ' + timeTone(diffIdeal), vsText)
       );
@@ -391,11 +384,11 @@
       if (potential > 0.0005) {
         const potText =
           potential < 1
-            ? 'Potencial: -' + Math.round(potential * 1000) + ' ms'
-            : 'Potencial: -' + formatDecPt(potential, 3) + ' s';
+            ? 'Potential gain: -' + Math.round(potential * 1000) + ' ms'
+            : 'Potential gain: -' + formatDecimal(potential, 3) + 's';
         idealMain.appendChild(el('span', 'f1-ideal-potential f1-gain', potText));
       } else {
-        idealMain.appendChild(el('span', 'f1-ideal-potential f1-gain', 'Volta ótima (0 ms)'));
+        idealMain.appendChild(el('span', 'f1-ideal-potential f1-gain', 'Optimal lap (0 ms)'));
       }
     } else {
       idealMain.appendChild(el('span', 'f1-ideal-potential', '—'));
@@ -407,7 +400,7 @@
     const lapSectors = Array.isArray(lapA?.sectors) ? lapA.sectors : [];
     for (let i = 0; i < 3; i++) {
       const secBox = el('div', 'f1-ideal-sec');
-      secBox.appendChild(el('span', 'f1-ideal-sec-label', 'Melhor S' + (i + 1)));
+      secBox.appendChild(el('span', 'f1-ideal-sec-label', 'Best S' + (i + 1)));
       const bestVal = bestSectors[i];
       const curVal = lapSectors[i];
       const isPb =
@@ -418,7 +411,7 @@
         el(
           'span',
           'f1-ideal-sec-val' + (isPb ? ' f1-ideal-sec-val--pb' : ''),
-          isFiniteNum(bestVal) ? formatDecPt(bestVal, 3) + ' s' : '—'
+          isFiniteNum(bestVal) ? formatDecimal(bestVal, 3) + 's' : '—'
         )
       );
       sectorsRow.appendChild(secBox);
@@ -426,23 +419,23 @@
     idealGroup.appendChild(sectorsRow);
     strip.appendChild(idealGroup);
 
-    /* --- Group 3: Condução --- */
+    /* --- Group 3: Driving --- */
     const drivingGroup = el('section', 'f1-insight-group f1-insight-group--driving');
     const drivingHead = el('div', 'f1-insight-head');
-    drivingHead.appendChild(el('h3', 'f1-insight-title', 'Condução'));
+    drivingHead.appendChild(el('h3', 'f1-insight-title', 'Driving'));
     if (lapA?.pitOut === true) {
-      drivingHead.appendChild(el('span', 'f1-badge f1-badge--pitout', 'SAÍDA BOX'));
+      drivingHead.appendChild(el('span', 'f1-badge f1-badge--pitout', 'Out Lap'));
     } else if (isTwoDriverMode) {
-      drivingHead.appendChild(el('span', 'f1-badge f1-badge--two-driver', '2 PILOTOS'));
+      drivingHead.appendChild(el('span', 'f1-badge f1-badge--two-driver', '2 DRIVERS'));
     }
     drivingGroup.appendChild(drivingHead);
 
     const drivingGrid = el('div', 'f1-driving-grid');
 
-    // % acelerador cheio
+    // Full throttle percentage
     const hasThrottleA = isFiniteNum(lapA?.throttlePct);
     const hasThrottleB = isFiniteNum(lapB?.throttlePct);
-    const throttleVal = hasThrottleA ? formatDecPt(lapA.throttlePct, 1) + '%' : '—';
+    const throttleVal = hasThrottleA ? formatDecimal(lapA.throttlePct, 1) + '%' : '—';
     let throttleDelta = '';
     let throttleTone = '';
     if (hasThrottleA && hasThrottleB) {
@@ -450,22 +443,22 @@
       throttleDelta = formatSigned(d, 1, ' pp');
       throttleTone = Math.abs(d) < 0.05 ? '' : d > 0 ? 'f1-gain' : 'f1-loss';
     }
-    drivingGrid.appendChild(createStatCell('Acel. cheio', throttleVal, throttleDelta, throttleTone));
+    drivingGrid.appendChild(createStatCell('Full throttle', throttleVal, throttleDelta, throttleTone));
 
-    // Frenagens
+    // Braking events
     const hasBrakeA = isFiniteNum(lapA?.brakingEvents);
     const hasBrakeB = isFiniteNum(lapB?.brakingEvents);
-    const brakeVal = hasBrakeA ? formatIntPt(lapA.brakingEvents) : '—';
+    const brakeVal = hasBrakeA ? formatInt(lapA.brakingEvents) : '—';
     let brakeDelta = '';
     if (hasBrakeA && hasBrakeB) {
       const d = Number(lapA.brakingEvents) - Number(lapB.brakingEvents);
       brakeDelta = formatSigned(d, 0, '');
     }
-    drivingGrid.appendChild(createStatCell('Frenagens', brakeVal, brakeDelta, ''));
+    drivingGrid.appendChild(createStatCell('Braking events', brakeVal, brakeDelta, ''));
 
-    // Idade do pneu + composto
+    // Tyre age and compound
     const tyreCell = el('div', 'f1-stat-cell');
-    tyreCell.appendChild(el('span', 'f1-stat-label', 'Pneu'));
+    tyreCell.appendChild(el('span', 'f1-stat-label', 'Tyre'));
     const tyreValRow = el('div', 'f1-tyre-row');
     const compoundKey =
       typeof lapA?.compound === 'string' ? lapA.compound.toUpperCase() : '';
@@ -474,7 +467,7 @@
       tyreValRow.appendChild(el('span', 'f1-tyre-dot ' + compoundMeta.cls));
     }
     const tyreAgeText = isFiniteNum(lapA?.tyreAge)
-      ? formatIntPt(lapA.tyreAge) + ' v'
+      ? formatInt(lapA.tyreAge) + ' L'
       : '—';
     tyreValRow.appendChild(el('strong', 'f1-stat-val', tyreAgeText));
     tyreCell.appendChild(tyreValRow);
@@ -532,7 +525,7 @@
 
     if (!hasSegments(lapA)) {
       wrap.appendChild(
-        el('div', 'f1-minisec-empty', 'Mini-setores indisponíveis para esta volta.')
+        el('div', 'f1-minisec-empty', 'No mini-sector data for this lap.')
       );
       containerEl.appendChild(wrap);
       return;
@@ -552,7 +545,7 @@
       const head = el('div', 'f1-minisec-sector-head');
       head.appendChild(el('span', '', 'S' + (s + 1)));
       if (segsA.length > 0) {
-        head.appendChild(el('span', '', segsA.length + ' seg'));
+        head.appendChild(el('span', '', segsA.length + ' segments'));
       }
       secCol.appendChild(head);
 
@@ -570,10 +563,10 @@
     const foot = el('div', 'f1-minisec-foot');
     const legend = el('div', 'f1-minisec-legend');
     const legendItems = [
-      { cls: 'f1-seg--purple', text: 'Roxo · Melhor geral' },
-      { cls: 'f1-seg--green', text: 'Verde · Melhor pessoal' },
-      { cls: 'f1-seg--yellow', text: 'Amarelo · Mais lento' },
-      { cls: 'f1-seg--pit', text: 'Box' }
+      { cls: 'f1-seg--purple', text: 'Purple · Overall best' },
+      { cls: 'f1-seg--green', text: 'Green · Personal best' },
+      { cls: 'f1-seg--yellow', text: 'Yellow · Slower' },
+      { cls: 'f1-seg--pit', text: 'Pit lane' }
     ];
 
     for (const item of legendItems) {
@@ -585,7 +578,7 @@
 
     foot.appendChild(legend);
     if (showRef) {
-      foot.appendChild(el('span', 'f1-dim', 'Barra inferior: referência'));
+      foot.appendChild(el('span', 'f1-dim', 'Lower bar: reference'));
     }
     wrap.appendChild(foot);
 
@@ -623,16 +616,16 @@
 
   function expand(initialMode, data) {
     let observer;
-    const content = openChart('Comparação de voltas', () => observer?.disconnect());
+    const content = openChart('Lap comparison', () => observer?.disconnect());
     const legend = el('div', 'expanded-legend');
-    const pilot = el('span', '', 'Piloto A · ' + data.pilot);
-    const reference = el('span', '', 'Referência B · ' + data.reference);
+    const pilot = el('span', '', 'Driver A · ' + data.pilot);
+    const reference = el('span', '', 'Reference B · ' + data.reference);
     pilot.style.color = data.colorA;
     reference.style.color = data.colorB;
     legend.append(pilot, reference);
     const controls = el('div', 'expanded-modes');
     controls.setAttribute('role', 'group');
-    controls.setAttribute('aria-label', 'Gráficos da comparação');
+    controls.setAttribute('aria-label', 'Comparison charts');
     const plots = el('div', 'expanded-plots');
     const location = el('output', 'compare-distance');
     controls.append(location);
@@ -641,14 +634,14 @@
     const deltaValues = data.trace.map(sample => Math.abs(data.delta(sample[1]) ?? 0));
     const limit = Math.max(0.5, Math.ceil(deltaValues.reduce((a,b) => Math.max(a,b), 0) * 2) / 2);
     const metrics = {
-      speed: {name:'Velocidade', unit:'km/h', index:2, min:0, max:360},
-      delta: {name:'Delta', unit:'s', index:0, min:-limit, max:limit},
+      speed: {name:'Speed', unit:'km/h', index:2, min:0, max:360},
+      delta: {name:'Time delta', unit:'s', index:0, min:-limit, max:limit},
       rpm: {name:'RPM', unit:'rpm', index:6, min:0, max:13500}
     };
     let fraction = Math.min(1, Math.max(0, data.fraction));
     let guides = [];
     let mode;
-    const format = (v, digits) => v == null ? '—' : v.toLocaleString('pt-BR', {maximumFractionDigits:digits});
+    const format = (v, digits) => v == null ? '—' : v.toLocaleString('en-US', {maximumFractionDigits:digits});
     const distance = f => data.length > 0 ? format(f * data.length, 0) + ' m' : format(100 * f, 1) + '%';
 
     function move(f) {
@@ -664,7 +657,7 @@
       head.append(el('h3', '', metric.name + ' · ' + metric.unit), output);
       section.append(head);
       plots.append(section);
-      const chart = svgElNode(section, 'svg', {class:'comparison-svg', role:'img', 'aria-label':metric.name + ' por distância'});
+      const chart = svgElNode(section, 'svg', {class:'comparison-svg', role:'img', 'aria-label':metric.name + ' by distance'});
       const w = chart.clientWidth, h = chart.clientHeight;
       if (w < 65 || h < 55) return;
       const left = 54, right = w - 16, top = 29, bottom = h - 23;
@@ -678,7 +671,7 @@
         const px = x(f);
         line(px,top,px,bottom,'#2c2d32');
         const crowded = px - lastLabel < 24;
-        label(px,crowded ? 24 : 12,'C'+corner,'middle');
+        label(px,crowded ? 24 : 12,'T'+corner,'middle');
         if (!crowded) lastLabel = px;
       }
       for (const value of [metric.min,(metric.min+metric.max)/2,metric.max]) {
@@ -748,7 +741,7 @@
       for (const button of controls.querySelectorAll('button')) button.setAttribute('aria-pressed',String(button.dataset.mode === key));
       draw();
     }
-    for (const [key, name] of Object.entries({speed:'Velocidade', delta:'Delta', rpm:'RPM', all:'Todos'})) {
+    for (const [key, name] of Object.entries({speed:'Speed', delta:'Time delta', rpm:'RPM', all:'All'})) {
       const button = el('button','',name);
       button.type = 'button';
       button.dataset.mode = key;

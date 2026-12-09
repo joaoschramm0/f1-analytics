@@ -19,7 +19,7 @@ func resolveFrontend(embeddedFrontend fs.FS) (fs.FS, error) {
 			return nil, fmt.Errorf("FRONTEND_DIR: %w", err)
 		}
 		if !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("FRONTEND_DIR: %s deve ser um arquivo regular", index)
+			return nil, fmt.Errorf("FRONTEND_DIR: %s must be a regular file", index)
 		}
 		return os.DirFS(dir), nil
 	}
@@ -32,7 +32,7 @@ func resolveFrontend(embeddedFrontend fs.FS) (fs.FS, error) {
 	if embeddedFrontend != nil {
 		return embeddedFrontend, nil
 	}
-	return nil, errors.New("frontend/index.html indisponível: configure FRONTEND_DIR")
+	return nil, errors.New("frontend/index.html unavailable: configure FRONTEND_DIR")
 }
 
 func (a api) router(frontend fs.FS) http.Handler {

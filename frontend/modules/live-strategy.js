@@ -7,15 +7,31 @@
   const YELLOW_DURATION = 90;
   const FEED_LIMIT = 12;
   const COMPOUNDS = {
-    SOFT: ['S', 'Macio'],
-    MEDIUM: ['M', 'Médio'],
-    HARD: ['H', 'Duro'],
-    INTERMEDIATE: ['I', 'Intermediário'],
-    WET: ['W', 'Chuva']
+    SOFT: ['S', 'Soft'],
+    MEDIUM: ['M', 'Medium'],
+    HARD: ['H', 'Hard'],
+    INTERMEDIATE: ['I', 'Intermediate'],
+    WET: ['W', 'Wet']
   };
-  const secondsFormat = new Intl.NumberFormat('pt-BR', {
+  const secondsFormat = new Intl.NumberFormat('en-US', {
     minimumFractionDigits: 2, maximumFractionDigits: 2
   });
+  const gapFormat = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 3, maximumFractionDigits: 3
+  });
+  const CONTROL_LABELS = {
+    BLACK_AND_WHITE: 'Black and White Flag',
+    BLUE: 'Blue Flag',
+    CHEQUERED: 'Chequered Flag',
+    CLEAR: 'Track Clear',
+    DOUBLE_YELLOW: 'Double Yellow Flags',
+    GREEN: 'Green Flag',
+    RED: 'Red Flag',
+    SAFETYCAR: 'Safety Car',
+    SC: 'Safety Car',
+    VSC: 'Virtual Safety Car',
+    YELLOW: 'Yellow Flag'
+  };
 
   function number(value) {
     if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
@@ -44,13 +60,13 @@
   }
 
   function seconds(value) {
-    return value === null ? EMPTY : secondsFormat.format(value) + ' s';
+    return value === null ? EMPTY : secondsFormat.format(value) + 's';
   }
 
   function lapTime(value) {
     const ms = Math.round(value * 1000);
     return Math.floor(ms / 60000) + ':' +
-      String(Math.floor(ms / 1000) % 60).padStart(2, '0') + ',' +
+      String(Math.floor(ms / 1000) % 60).padStart(2, '0') + '.' +
       String(ms % 1000).padStart(3, '0');
   }
 
@@ -246,19 +262,22 @@
     const label = id => model.drivers.get(positive(id))?.label ?? String(id ?? EMPTY);
     const pushEvent = (source, kind, message) => model.feed.push({ tS: source.tS, kind, message });
     for (const event of control) {
-      pushEvent(event, 'Direção de prova', String(event.message || event.flag || event.category || 'Ocorrência'));
+      const fallback = event.flag || event.category || '';
+      const key = normalized(fallback).replaceAll(' ', '_');
+      const message = event.message || (Object.hasOwn(CONTROL_LABELS, key) ? CONTROL_LABELS[key] : fallback);
+      pushEvent(event, 'Race Control', String(message || 'Race Control update'));
     }
     for (const stop of pits) {
       const duration = positive(stop.stopDuration);
-      pushEvent(stop, 'Boxes', label(stop.driver) + ' fez uma parada' +
-        (duration !== null ? ' em ' + seconds(duration) : '') + '.');
+      pushEvent(stop, 'Pit Stop', label(stop.driver) + ' made a pit stop' +
+        (duration !== null ? ' in ' + seconds(duration) : '') + '.');
     }
     for (const driver of model.drivers.values()) {
       let previousInterval = null;
       for (const sample of driver.intervals) {
         const interval = number(sample.intervalS);
         if (previousInterval >= DRS_LIMIT && drs(interval)) {
-          pushEvent(sample, 'DRS', driver.label + ' entrou na zona de DRS (' + seconds(interval) + ').');
+          pushEvent(sample, 'DRS', driver.label + ' entered DRS range (' + seconds(interval) + ').');
         }
         previousInterval = interval;
       }
@@ -266,9 +285,9 @@
     for (const overtake of timed(meta.overtakes)) {
       const position = positive(overtake.position);
       const event = {
-        tS: overtake.tS, kind: 'Ultrapassagem',
-        message: label(overtake.overtaking) + ' ultrapassou ' + label(overtake.overtaken) +
-          (position === null ? '.' : ' pela P' + position + '.')
+        tS: overtake.tS, kind: 'Overtake',
+        message: label(overtake.overtaking) + ' overtook ' + label(overtake.overtaken) +
+          (position === null ? '.' : ' for P' + position + '.')
       };
       for (const id of new Set([positive(overtake.overtaking), positive(overtake.overtaken)])) {
         if (id === null) continue;
@@ -316,7 +335,7 @@
     const panel = element('section', 'ls-card ' + className);
     const heading = element('div', 'ls-card-heading');
     heading.append(element('h2', 'ls-title', title));
-    if (estimate) heading.append(element('span', 'ls-estimate', 'Estimativa'));
+    if (estimate) heading.append(element('span', 'ls-estimate', 'Estimate'));
     panel.append(heading);
     return panel;
   }
@@ -326,7 +345,7 @@
     const scroll = element('div', 'ls-table-scroll');
     const table = element('table', 'ls-table');
     const header = element('tr');
-    for (const title of ['Pos.', 'Piloto', 'Pneu', 'Intervalo', 'Gap', 'Última volta']) {
+    for (const title of ['Pos.', 'Driver', 'Tyre', 'Interval', 'Gap', 'Last Lap']) {
       const cell = element('th', '', title);
       cell.scope = 'col';
       header.append(cell);
@@ -346,7 +365,7 @@
       const button = element('button', 'ls-driver', driver.label);
       button.type = 'button';
       button.title = [driver.name, driver.team].filter(Boolean).join(' · ');
-      button.setAttribute('aria-label', 'Selecionar ' + (driver.name || driver.label));
+      button.setAttribute('aria-label', 'Select ' + (driver.name || driver.label));
       if (driver.colour) button.style.setProperty('--ls-team', driver.colour);
       cells[1].append(button);
       row.addEventListener('click', () => onSelectDriver?.(driver.id));
@@ -373,13 +392,17 @@
         const compoundKey = spec ? tyre.compound : '';
         if (compound.dataset.compound !== compoundKey) {
           compound.dataset.compound = compoundKey;
-          compound.title = spec?.[1] ?? 'Composto indisponível';
+          compound.title = spec?.[1] ?? 'Compound unavailable';
         }
         setText(cells[0], position === null ? EMPTY : String(position));
         setText(compound, spec?.[0] ?? EMPTY);
-        setText(age, tyre.age === null ? EMPTY : Math.max(0, tyre.age) + 'v');
-        setText(intervalNode, seconds(interval));
-        setText(cells[4], position === 1 ? 'Líder' : gap === null ? raw || EMPTY : seconds(gap));
+        setText(age, tyre.age === null ? EMPTY : Math.max(0, tyre.age) + 'L');
+        const gapLabel = raw.replace(/\b(\d+)\s+VOLTAS?$/i, (_, laps) =>
+          laps + (laps === '1' ? ' lap' : ' laps')
+        );
+        setText(intervalNode, interval === null ? EMPTY : gapFormat.format(interval) + 's');
+        const gapText = gap === null ? gapLabel || EMPTY : (gap > 0 ? '+' : '') + gapFormat.format(gap) + 's';
+        setText(cells[4], position === 1 ? 'Leader' : gapText);
         setText(cells[5], complete ? lapTime(complete.duration) : EMPTY);
         const badgeHidden = !drs(interval);
         if (drsBadge.hidden !== badgeHidden) drsBadge.hidden = badgeHidden;
@@ -407,7 +430,7 @@
 
   function renderPit(view, cars, selected, laneLoss) {
     if (!selected || selected.position === null || selected.gap === null) {
-      view.render(EMPTY, 'Aguardando posição e gap do Piloto A.');
+      view.render(EMPTY, 'Waiting for the monitored driver’s position and gap.');
       return;
     }
 
@@ -419,9 +442,9 @@
     classified.add(selected.position);
     const completeOrder = classified.size === rivals.length + 1 &&
       Math.max(...classified) === classified.size;
-    const context = 'Perda estimada no pit lane: ' + seconds(laneLoss);
+    const context = 'Estimated pit lane time loss: ' + seconds(laneLoss);
     if (unknown || !completeOrder) {
-      view.render(EMPTY, 'Aguardando os gaps e a classificação para estimar o retorno.', context);
+      view.render(EMPTY, 'Waiting for gaps and running order to estimate the rejoin position.', context);
       return;
     }
 
@@ -431,13 +454,13 @@
     const rearGap = behind && !behind.lapped ? behind.gap - projectedGap : Infinity;
     const nearest = Math.min(frontGap, rearGap);
     const neighbors = [
-      ahead && 'Atrás de ' + ahead.driver.label,
-      behind && 'à frente de ' + behind.driver.label
+      ahead && 'Behind ' + ahead.driver.label,
+      behind && 'ahead of ' + behind.driver.label
     ].filter(Boolean).join(' · ');
-    const traffic = nearest > TRAFFIC_LIMIT ? 'Ar limpo' : 'Tráfego';
+    const traffic = nearest > TRAFFIC_LIMIT ? 'Clean air' : 'Traffic';
     const trafficDetail = Number.isFinite(nearest) ? traffic + ' (' + seconds(nearest) + ')' : traffic;
     view.render('P' + selected.position + ' → P' + (measured.length + 1),
-      neighbors || 'Sem carros próximos na classificação.', trafficDetail + ' · ' + context,
+      neighbors || 'No nearby cars in the running order.', trafficDetail + ' · ' + context,
       nearest > TRAFFIC_LIMIT ? 'gain' : 'loss');
   }
 
@@ -446,32 +469,32 @@
       ? cars.find(car => car.position === selected.position - 1) : null;
     const target = ahead ?? (rival !== selected ? rival : null);
     if (!selected || !target) {
-      view.render(EMPTY, 'Aguardando um carro à frente ou a seleção do Rival B.');
+      view.render(EMPTY, 'Waiting for a car ahead or a selected rival.');
       return;
     }
 
     const average = latest(selected.driver.pace, time)?.average ?? null;
     const benchmark = latest(target.driver.pace, time)?.average ?? null;
-    const label = selected.driver.label + ' × ' + target.driver.label;
+    const label = selected.driver.label + ' vs ' + target.driver.label;
     if (average === null || benchmark === null) {
-      view.render(EMPTY, label, 'São necessárias pelo menos 3 voltas limpas de cada piloto.');
+      view.render(EMPTY, label, 'At least three clean laps per driver are needed.');
       return;
     }
 
     const delta = average - benchmark;
-    const result = (delta < 0 ? '−' : delta > 0 ? '+' : '') + seconds(Math.abs(delta)) + '/v';
+    const result = (delta < 0 ? '−' : delta > 0 ? '+' : '') + seconds(Math.abs(delta)) + '/lap';
     let gap = null;
     if (target === ahead && !selected.lapped && selected.interval > 0) gap = selected.interval;
     else if (selected.gap !== null && target.gap !== null) gap = selected.gap - target.gap;
-    let projection = 'Gap indisponível para a projeção.';
+    let projection = 'No gap available for the projection.';
     if (gap !== null) {
-      if (gap <= 0) projection = 'Carro de referência já alcançado.';
-      else if (delta >= 0) projection = gap < DRS_LIMIT ? 'Na zona de DRS.' : 'Sem alcance no ritmo atual.';
+      if (gap <= 0) projection = 'Target car already caught.';
+      else if (delta >= 0) projection = gap < DRS_LIMIT ? 'In DRS range.' : 'The target car will stay ahead at the current pace.';
       else {
         const toCatch = Math.ceil(gap / -delta);
         const toDrs = Math.floor((gap - DRS_LIMIT) / -delta) + 1;
-        const drsProjection = gap < DRS_LIMIT ? 'Na zona de DRS' : 'DRS em ' + toDrs + ' v';
-        projection = drsProjection + ' · Alcance em ' + toCatch + ' v.';
+        const drsProjection = gap < DRS_LIMIT ? 'In DRS range' : 'DRS in ' + toDrs + (toDrs === 1 ? ' lap' : ' laps');
+        projection = drsProjection + ' · Catch in ' + toCatch + (toCatch === 1 ? ' lap.' : ' laps.');
       }
     }
 
@@ -485,9 +508,9 @@
     const title = element('strong', 'ls-banner-title');
     const message = element('span', 'ls-banner-message');
     banner.append(title, message);
-    const panel = card('Alertas ao vivo', 'ls-alerts');
+    const panel = card('Live Alerts', 'ls-alerts');
     const list = element('ol', 'ls-feed');
-    const empty = element('p', 'ls-detail', 'Nenhum alerta até este ponto da transmissão.');
+    const empty = element('p', 'ls-detail', 'No alerts at this point in the session.');
     panel.append(list, empty);
     let previous = [];
     const nodes = new WeakMap();
@@ -498,7 +521,7 @@
       if (banner.hidden !== bannerHidden) banner.hidden = bannerHidden;
       if (status) {
         if (banner.dataset.kind !== status.kind) banner.dataset.kind = status.kind;
-        const label = { sc: 'Safety Car', vsc: 'Virtual Safety Car', yellow: 'Bandeira amarela' }[status.kind];
+        const label = { sc: 'Safety Car', vsc: 'Virtual Safety Car', yellow: 'Yellow Flag' }[status.kind];
         setText(title, label);
         setText(message, String(status.event.message ?? ''));
       }
@@ -532,7 +555,7 @@
     const model = buildModel(meta ?? {});
     const tower = timingTower(model.drivers, onSelectDriver);
     const pit = estimateView('Pit Window', 'ls-pit');
-    const pace = estimateView('Tendência de ritmo e alcance', 'ls-pace');
+    const pace = estimateView('Pace Trend & Catch-up', 'ls-pace');
     const alerts = ticker(model);
     const drivers = Array.from(model.drivers.values());
 
@@ -574,7 +597,7 @@
       tower.render(cars, time, a, b);
       const observed = model.laneSamples.slice(0, upperBound(model.laneSamples, time));
       const loss = observed.length ? observed.reduce((sum, p) => sum + p.laneDuration, 0) / observed.length : null;
-      if (loss === null) pit.render(EMPTY, 'Aguardando a primeira passagem pelo pit lane.');
+      if (loss === null) pit.render(EMPTY, 'Waiting for the first pit lane transit.');
       else renderPit(pit, cars, selected, loss);
       renderPace(pace, cars, selected, rival, time);
       alerts.render(time, a, b);

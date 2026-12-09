@@ -54,7 +54,7 @@ func (a api) liveMeta(w http.ResponseWriter, r *http.Request) {
 	}
 	sk, ok := a.sessionKeyParam(w, r, query)
 	if ok {
-		a.query(w, r, readCacheControl, "Sessão indisponível.", a.liveClockQuery+liveMetaSQL, sk)
+		a.query(w, r, readCacheControl, "Session unavailable.", a.liveClockQuery+liveMetaSQL, sk)
 	}
 }
 
@@ -66,7 +66,7 @@ func (a api) liveWindow(w http.ResponseWriter, r *http.Request) {
 	from, fromOK := liveNumber(query["from"], -1)
 	to, toOK := liveNumber(query["to"], -1)
 	if !fromOK || !toOK || from < 0 || to <= from || to-from > liveWindowLimit {
-		writeError(w, http.StatusBadRequest, "Informe from e to com 0 ≤ from < to e intervalo de até 180 segundos.")
+		writeError(w, http.StatusBadRequest, "Provide from and to with 0 <= from < to and a window of up to 180 seconds.")
 		return
 	}
 	sk, ok := a.sessionKeyParam(w, r, query)
@@ -83,7 +83,7 @@ func (a api) liveWindow(w http.ResponseWriter, r *http.Request) {
 	cars, err := a.liveCars(r.Context(), sk, clock, from, to)
 	if err != nil {
 		log.Printf("%s: %v", r.URL.Path, err)
-		writeError(w, http.StatusInternalServerError, "Não foi possível consultar os dados.")
+		writeError(w, http.StatusInternalServerError, "Could not query data.")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -98,7 +98,7 @@ func (a api) liveStream(w http.ResponseWriter, r *http.Request) {
 	from, fromOK := liveNumber(query["from"], 0)
 	rate, rateOK := liveNumber(query["rate"], 1)
 	if !fromOK || !rateOK || from < 0 || rate <= 0 {
-		writeError(w, http.StatusBadRequest, "Informe from não negativo e rate positivo.")
+		writeError(w, http.StatusBadRequest, "Provide a non-negative from and a positive rate.")
 		return
 	}
 	sk, ok := a.sessionKeyParam(w, r, query)
@@ -112,7 +112,7 @@ func (a api) liveStream(w http.ResponseWriter, r *http.Request) {
 
 	controller := http.NewResponseController(w)
 	if err := controller.SetWriteDeadline(time.Now().Add(databaseTimeout)); err != nil {
-		writeError(w, http.StatusInternalServerError, "Streaming indisponível.")
+		writeError(w, http.StatusInternalServerError, "Streaming unavailable.")
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -181,7 +181,7 @@ func (a api) readLiveClock(w http.ResponseWriter, r *http.Request, sk int64) (li
 		SELECT t_start, coalesce(extract(epoch FROM t_end - t_start), 0)::double precision
 		FROM live_clock`, sk).Scan(&clock.start, &clock.duration)
 	if err != nil {
-		writeQueryError(w, r, err, "Sessão indisponível.")
+		writeQueryError(w, r, err, "Session unavailable.")
 	}
 	return clock, err == nil
 }

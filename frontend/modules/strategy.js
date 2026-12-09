@@ -8,12 +8,12 @@
   const DEFAULT_PIT_LOSS_S = 22.0;
 
   const COMPOUNDS = {
-    SOFT: { key: 'SOFT', short: 'S', label: 'Macio', bg: '#ff3b30', fg: '#ffffff', darkText: false },
-    MEDIUM: { key: 'MEDIUM', short: 'M', label: 'Médio', bg: '#ffd60a', fg: '#111111', darkText: true },
-    HARD: { key: 'HARD', short: 'H', label: 'Duro', bg: '#e5e5ea', fg: '#111111', darkText: true },
-    INTERMEDIATE: { key: 'INTERMEDIATE', short: 'I', label: 'Inter', bg: '#34c759', fg: '#111111', darkText: true },
-    WET: { key: 'WET', short: 'W', label: 'Chuva', bg: '#0a84ff', fg: '#ffffff', darkText: false },
-    UNKNOWN: { key: 'UNKNOWN', short: '?', label: 'Desc.', bg: '#636366', fg: '#ffffff', darkText: false }
+    SOFT: { key: 'SOFT', short: 'S', label: 'Soft', bg: '#ff3b30', fg: '#ffffff', darkText: false },
+    MEDIUM: { key: 'MEDIUM', short: 'M', label: 'Medium', bg: '#ffd60a', fg: '#111111', darkText: true },
+    HARD: { key: 'HARD', short: 'H', label: 'Hard', bg: '#e5e5ea', fg: '#111111', darkText: true },
+    INTERMEDIATE: { key: 'INTERMEDIATE', short: 'I', label: 'Intermediate', bg: '#34c759', fg: '#111111', darkText: true },
+    WET: { key: 'WET', short: 'W', label: 'Wet', bg: '#0a84ff', fg: '#ffffff', darkText: false },
+    UNKNOWN: { key: 'UNKNOWN', short: '?', label: 'Unknown', bg: '#636366', fg: '#ffffff', darkText: false }
   };
 
   // Per-container UI state (preserves pit filter across re-renders)
@@ -45,7 +45,7 @@
     const d = decimals || 0;
     const v = toNum(n);
     if (v === null) return '—';
-    return v.toLocaleString('pt-BR', {
+    return v.toLocaleString('en-US', {
       minimumFractionDigits: d,
       maximumFractionDigits: d
     });
@@ -63,7 +63,7 @@
     const d = decimals === undefined ? 1 : decimals;
     const v = toNum(n);
     if (v === null) return '—';
-    return fmtNum(v, d) + ' s';
+    return fmtNum(v, d) + 's';
   }
 
   function fmtLapTime(sec) {
@@ -74,9 +74,9 @@
     const remSec = Math.floor((ms % 60000) / 1000);
     const remMs = ms % 1000;
     if (mins > 0) {
-      return mins + ':' + String(remSec).padStart(2, '0') + ',' + String(remMs).padStart(3, '0');
+      return mins + ':' + String(remSec).padStart(2, '0') + '.' + String(remMs).padStart(3, '0');
     }
-    return remSec + ',' + String(remMs).padStart(3, '0') + ' s';
+    return remSec + '.' + String(remMs).padStart(3, '0') + 's';
   }
 
   function fmtAxisTime(sec) {
@@ -89,7 +89,7 @@
       const tenths = Math.round((rem - whole) * 10);
       const adjWhole = tenths === 10 ? whole + 1 : whole;
       const adjTenths = tenths === 10 ? 0 : tenths;
-      return mins + ':' + String(adjWhole).padStart(2, '0') + ',' + adjTenths;
+      return mins + ':' + String(adjWhole).padStart(2, '0') + '.' + adjTenths;
     }
     return fmtNum(v, 1) + 's';
   }
@@ -388,7 +388,7 @@
     return false;
   }
 
-  /* ---------- Section 1: Timeline de Stints do Grid ---------- */
+  /* ---------- Section 1: Tyre Stint Timeline ---------- */
 
   function renderStintGantt(ctx) {
     const panel = el('section', { className: 'f1s-panel f1s-panel--full' });
@@ -435,13 +435,13 @@
           el('span', { text: c.short + ' ' + c.label })
         ]);
       }),
-      el('span', { className: 'f1s-meta', text: ctx.maxLap + ' voltas' })
+      el('span', { className: 'f1s-meta', text: ctx.maxLap + ' laps' })
     ]);
 
     panel.appendChild(
       el('div', { className: 'f1s-head' }, [
         el('div', { className: 'f1s-title-group' }, [
-          el('h2', { className: 'f1s-title', text: 'Timeline de Stints do Grid' })
+          el('h2', { className: 'f1s-title', text: 'Tyre Stint Timeline' })
         ]),
         legend
       ])
@@ -451,7 +451,7 @@
     const allDrivers = Array.from(ctx.driverMap.values());
     if (!allDrivers.length || !ctx.stints.length) {
       panel.appendChild(
-        el('div', { className: 'f1s-empty', text: 'Dados de stints indisponíveis para esta sessão.' })
+        el('div', { className: 'f1s-empty', text: 'No tyre stint data for this session.' })
       );
       return panel;
     }
@@ -489,7 +489,7 @@
         'f1s-gantt-tick' +
         (t === 1 ? ' f1s-gantt-tick--start' : t === ctx.maxLap ? ' f1s-gantt-tick--end' : '');
       ticksBox.appendChild(
-        el('span', { className: cls, style: { left: pct.toFixed(2) + '%' }, text: 'V' + t })
+        el('span', { className: cls, style: { left: pct.toFixed(2) + '%' }, text: 'L' + t })
       );
     }
 
@@ -501,14 +501,14 @@
         el('span', {
           className: 'f1s-gantt-lap-pill',
           style: { left: selectedLapPct.toFixed(2) + '%' },
-          text: 'V' + ctx.selectedLap
+          text: 'L' + ctx.selectedLap
         })
       );
     }
 
     wrap.appendChild(
       el('div', { className: 'f1s-gantt-axis' }, [
-        el('span', { className: 'f1s-gantt-axis-label', text: hasResults ? 'Pos · Piloto' : 'Piloto' }),
+        el('span', { className: 'f1s-gantt-axis-label', text: hasResults ? 'Pos · Driver' : 'Driver' }),
         ticksBox
       ])
     );
@@ -546,7 +546,7 @@
       for (const s of drvStints) {
         const leftPct = ((s.lapStart - 1) / ctx.maxLap) * 100;
         const widthPct = Math.max(1.2, (s.length / ctx.maxLap) * 100);
-        const ageTitle = s.tyreAge > 0 ? ' · Pneu usado (+' + s.tyreAge + 'v)' : ' · Pneu novo';
+        const ageTitle = s.tyreAge > 0 ? ' · Used tyre (+' + s.tyreAge + ' laps)' : ' · New tyre';
         const tooltip =
           drv.acronym +
           ' · Stint ' +
@@ -555,18 +555,18 @@
           s.compound.label +
           ' (' +
           s.compound.key +
-          ') · V' +
+          ') · L' +
           s.lapStart +
-          '–V' +
+          '–L' +
           s.lapEnd +
           ' (' +
           s.length +
-          'v)' +
+          ' laps)' +
           ageTitle;
 
-        const barChildren = [el('span', { text: s.compound.short + ' · ' + s.length + 'v' })];
+        const barChildren = [el('span', { text: s.compound.short + ' · ' + s.length + 'L' })];
         if (s.tyreAge > 0 && widthPct >= 7) {
-          barChildren.push(el('span', { className: 'f1s-stint-age', text: '+' + s.tyreAge + 'v' }));
+          barChildren.push(el('span', { className: 'f1s-stint-age', text: '+' + s.tyreAge + 'L' }));
         }
 
         track.appendChild(
@@ -614,7 +614,7 @@
     return panel;
   }
 
-  /* ---------- Section 2: Degradação Estimada por Stint ---------- */
+  /* ---------- Section 2: Estimated Tyre Degradation by Stint ---------- */
 
   function analyzeDriverStints(ctx, driverNumber) {
     if (driverNumber === null) return { stints: [], totalRaw: 0, totalClean: 0, totalExcluded: 0 };
@@ -720,17 +720,17 @@
     const drv = ctx.selectedDriver !== null ? ctx.driverMap.get(ctx.selectedDriver) : null;
     const analysis = analyzeDriverStints(ctx, ctx.selectedDriver);
 
-    const drvLabel = drv ? drv.acronym + ' #' + drv.number : 'Nenhum piloto';
+    const drvLabel = drv ? drv.acronym + ' #' + drv.number : 'No driver';
     const countMeta =
       analysis.totalRaw > 0
-        ? drvLabel + ' · ' + analysis.totalClean + 'v limpas / ' + analysis.totalExcluded + ' excl.'
+        ? drvLabel + ' · ' + analysis.totalClean + ' clean laps / ' + analysis.totalExcluded + ' excluded'
         : drvLabel;
 
     panel.appendChild(
       el('div', { className: 'f1s-head' }, [
         el('div', { className: 'f1s-title-group' }, [
-          el('h2', { className: 'f1s-title', text: 'Degradação Estimada por Stint' }),
-          el('span', { className: 'f1s-badge-est', text: 'ESTIMATIVA' })
+          el('h2', { className: 'f1s-title', text: 'Estimated Tyre Degradation by Stint' }),
+          el('span', { className: 'f1s-badge-est', text: 'ESTIMATE' })
         ]),
         el('span', { className: 'f1s-meta', text: countMeta })
       ])
@@ -747,8 +747,8 @@
           className: 'f1s-empty',
           text:
             ctx.selectedDriver === null
-              ? 'Selecione um piloto para visualizar a degradação por stint.'
-              : 'Sem voltas limpas suficientes para estimar degradação deste piloto.'
+              ? 'Select a driver to view tyre degradation by stint.'
+              : 'Too few clean laps to estimate tyre degradation for this driver.'
         })
       );
       return panel;
@@ -789,7 +789,7 @@
       class: 'f1s-svg',
       viewBox: '0 0 ' + W + ' ' + H,
       role: 'img',
-      'aria-label': 'Gráfico de tempos de volta e tendência linear de degradação por stint'
+      'aria-label': 'Lap times and tyre degradation trend by stint'
     });
 
     // Horizontal Y gridlines (5 ticks)
@@ -847,7 +847,7 @@
             'font-size': 10,
             fill: '#a6a6ae'
           },
-          'V' + lapVal
+          'L' + lapVal
         )
       );
     }
@@ -921,7 +921,7 @@
           svgEl(
             'title',
             {},
-            'Volta ' + p.lap + ' · ' + fmtLapTime(p.time) + ' · Stint ' + s.stint + ' (' + s.compound.label + ')'
+            'Lap ' + p.lap + ' · ' + fmtLapTime(p.time) + ' · Stint ' + s.stint + ' (' + s.compound.label + ')'
           )
         );
         svg.appendChild(circle);
@@ -933,10 +933,10 @@
     // Summary pills per stint
     const pills = el('div', { className: 'f1s-pills' });
     for (const s of analysis.stints) {
-      let slopeText = 'Dados insuf. (<4v)';
+      let slopeText = 'Too few laps (<4)';
       let slopeClass = 'f1s-pill-slope';
       if (s.regression) {
-        slopeText = fmtSigned(s.regression.slope, 3) + ' s/volta';
+        slopeText = fmtSigned(s.regression.slope, 3) + 's/lap';
         if (s.regression.slope > 0.02) slopeClass += ' f1s-loss';
         else if (s.regression.slope < -0.02) slopeClass += ' f1s-gain';
       }
@@ -948,7 +948,7 @@
             style: { backgroundColor: s.compound.bg, color: s.compound.fg },
             text: s.compound.short
           }),
-          el('span', { text: 'S' + s.stint + ' (V' + s.lapStart + '–' + s.lapEnd + ')' }),
+          el('span', { text: 'S' + s.stint + ' (L' + s.lapStart + '–L' + s.lapEnd + ')' }),
           el('span', { className: slopeClass, text: slopeText })
         ])
       );
@@ -958,14 +958,14 @@
     panel.appendChild(
       el('p', {
         className: 'f1s-note',
-        text: 'Excluídas automaticamente: voltas de saída dos boxes, SC/VSC/bandeira amarela e outliers (> 107% da mediana do stint).'
+        text: 'Excludes out laps, laps under Safety Car, VSC or Yellow Flag, and laps slower than 107% of the stint median.'
       })
     );
 
     return panel;
   }
 
-  /* ---------- Section 3: Pit Stops (Boxes) ---------- */
+  /* ---------- Section 3: Pit Stops ---------- */
 
   function renderPitStopsPanel(ctx, containerEl) {
     const panel = el('section', { className: 'f1s-panel f1s-panel--full' });
@@ -1002,13 +1002,13 @@
       type: 'button',
       className: 'f1s-toggle-btn',
       'aria-pressed': uiState.pitFilter === 'selected' ? 'true' : 'false',
-      text: selDriverInfo ? 'Piloto (' + selDriverInfo.acronym + ')' : 'Piloto selecionado'
+      text: selDriverInfo ? 'Driver (' + selDriverInfo.acronym + ')' : 'Selected driver'
     });
     const btnAll = el('button', {
       type: 'button',
       className: 'f1s-toggle-btn',
       'aria-pressed': uiState.pitFilter === 'all' ? 'true' : 'false',
-      text: 'Todos os pilotos'
+      text: 'All drivers'
     });
 
     const tableContainer = el('div', { className: 'f1s-table-host' });
@@ -1026,8 +1026,8 @@
             className: 'f1s-empty',
             text:
               uiState.pitFilter === 'selected'
-                ? 'Nenhuma parada registrada para o piloto selecionado.'
-                : 'Nenhuma parada nos boxes registrada nesta sessão.'
+                ? 'No pit stops recorded for the selected driver.'
+                : 'No pit stops recorded in this session.'
           })
         );
         return;
@@ -1067,7 +1067,7 @@
         tbody.appendChild(
           el('tr', { className: isSel ? 'f1s-row-selected' : '' }, [
             el('td', {}, [driverBtn]),
-            el('td', { text: 'V' + p.lap }),
+            el('td', { text: 'L' + p.lap }),
             el('td', {
               className: isFastest ? 'f1s-gain' : '',
               text: p.stopDuration !== null && p.stopDuration > 0 ? fmtSec(p.stopDuration, 2) : '—'
@@ -1082,10 +1082,10 @@
       const table = el('table', { className: 'f1s-table' }, [
         el('thead', {}, [
           el('tr', {}, [
-            el('th', { text: 'Piloto' }),
-            el('th', { text: 'Volta' }),
-            el('th', { text: 'Tempo parado' }),
-            el('th', { text: 'Tempo no pit lane' })
+            el('th', { text: 'Driver' }),
+            el('th', { text: 'Lap' }),
+            el('th', { text: 'Stationary time' }),
+            el('th', { text: 'Pit lane time' })
           ])
         ]),
         tbody
@@ -1112,10 +1112,10 @@
     panel.appendChild(
       el('div', { className: 'f1s-head' }, [
         el('div', { className: 'f1s-title-group' }, [
-          el('h2', { className: 'f1s-title', text: 'Pit Stops (Boxes)' }),
-          el('span', { className: 'f1s-meta', text: normalizedStops.length + ' paradas na sessão' })
+          el('h2', { className: 'f1s-title', text: 'Pit Stops' }),
+          el('span', { className: 'f1s-meta', text: normalizedStops.length + ' stops this session' })
         ]),
-        el('div', { className: 'f1s-toggle-group', role: 'group', 'aria-label': 'Filtro de pit stops' }, [
+        el('div', { className: 'f1s-toggle-group', role: 'group', 'aria-label': 'Filter pit stops' }, [
           btnSelected,
           btnAll
         ])
@@ -1125,20 +1125,20 @@
     // KPIs
     const fastestDrv = fastestStop ? ctx.driverMap.get(fastestStop.driver) : null;
     const fastestSub = fastestStop
-      ? (fastestDrv ? fastestDrv.acronym : '#' + fastestStop.driver) + ' · V' + fastestStop.lap
-      : 'Sem registro';
+      ? (fastestDrv ? fastestDrv.acronym : '#' + fastestStop.driver) + ' · L' + fastestStop.lap
+      : 'No time recorded';
 
     const selectedLapsSub = selectedStops.length
       ? (selDriverInfo ? selDriverInfo.acronym + ' · ' : '') +
-        selectedStops.map(s => 'V' + s.lap).join(', ')
+        selectedStops.map(s => 'L' + s.lap).join(', ')
       : selDriverInfo
-      ? selDriverInfo.acronym + ' · Sem paradas'
-      : 'Nenhum piloto selecionado';
+      ? selDriverInfo.acronym + ' · No pit stops'
+      : 'No driver selected';
 
     panel.appendChild(
       el('div', { className: 'f1s-kpis' }, [
         el('div', { className: 'f1s-kpi' }, [
-          el('span', { className: 'f1s-kpi-label', text: 'Parada mais rápida' }),
+          el('span', { className: 'f1s-kpi-label', text: 'Fastest Pit Stop' }),
           el('span', {
             className: 'f1s-kpi-val' + (fastestStop ? ' f1s-gain' : ''),
             text: fastestStop ? fmtSec(fastestStop.stopDuration, 2) : '—'
@@ -1146,18 +1146,18 @@
           el('span', { className: 'f1s-kpi-sub', text: fastestSub })
         ]),
         el('div', { className: 'f1s-kpi' }, [
-          el('span', { className: 'f1s-kpi-label', text: 'Tempo médio no pit lane' }),
+          el('span', { className: 'f1s-kpi-label', text: 'Average Pit Lane Time' }),
           el('span', {
             className: 'f1s-kpi-val',
             text: ctx.avgLaneDuration !== null ? fmtSec(ctx.avgLaneDuration, 2) : '—'
           }),
           el('span', {
             className: 'f1s-kpi-sub',
-            text: ctx.avgLaneDuration !== null ? 'Média da sessão' : 'Sem dados de pit lane'
+            text: ctx.avgLaneDuration !== null ? 'Session average' : 'No pit lane data'
           })
         ]),
         el('div', { className: 'f1s-kpi' }, [
-          el('span', { className: 'f1s-kpi-label', text: 'Paradas do piloto' }),
+          el('span', { className: 'f1s-kpi-label', text: 'Driver Pit Stops' }),
           el('span', {
             className: 'f1s-kpi-val',
             text: ctx.selectedDriver !== null ? String(selectedStops.length) : '—'
@@ -1172,7 +1172,7 @@
     return panel;
   }
 
-  /* ---------- Section 4: Pit Window & Projeção de Alcance (Catch-up) ---------- */
+  /* ---------- Section 4: Pit Window & Catch-up Projection ---------- */
 
   function buildIntervalSnapshot(ctx) {
     if (!ctx.intervals.length) return [];
@@ -1311,15 +1311,15 @@
     panel.appendChild(
       el('div', { className: 'f1s-head' }, [
         el('div', { className: 'f1s-title-group' }, [
-          el('h2', { className: 'f1s-title', text: 'Pit Window & Projeção de Alcance' }),
-          el('span', { className: 'f1s-badge-est', text: 'ESTIMATIVA' })
+          el('h2', { className: 'f1s-title', text: 'Pit Window & Catch-up Projection' }),
+          el('span', { className: 'f1s-badge-est', text: 'ESTIMATE' })
         ])
       ])
     );
 
     if (!isRaceSession(ctx.session)) {
       panel.appendChild(
-        el('div', { className: 'f1s-empty', text: 'Disponível apenas em sessões de corrida.' })
+        el('div', { className: 'f1s-empty', text: 'Available in race sessions only.' })
       );
       return panel;
     }
@@ -1328,7 +1328,7 @@
       panel.appendChild(
         el('div', {
           className: 'f1s-empty',
-          text: 'Dados de intervalos indisponíveis para estimativa de Pit Window e Alcance.'
+          text: 'No interval data for the pit window and catch-up estimates.'
         })
       );
       return panel;
@@ -1338,7 +1338,7 @@
       panel.appendChild(
         el('div', {
           className: 'f1s-empty',
-          text: 'Selecione um piloto para calcular Pit Window e projeção de alcance.'
+          text: 'Select a driver to estimate their pit window and catch-up pace.'
         })
       );
       return panel;
@@ -1358,10 +1358,10 @@
 
     const card = el('div', { className: 'f1s-subcard' }, [
       el('div', { className: 'f1s-subcard-head' }, [
-        el('h3', { className: 'f1s-subcard-title', text: 'Pit Window (Retorno projetado)' }),
+        el('h3', { className: 'f1s-subcard-title', text: 'Pit Window (Projected Rejoin)' }),
         el('span', {
           className: 'f1s-meta',
-          text: 'Perda: +' + fmtSec(pitLoss, 1) + (isFallbackLoss ? ' (padrão)' : '')
+          text: 'Time loss: +' + fmtSec(pitLoss, 1) + (isFallbackLoss ? ' (default)' : '')
         })
       ])
     ]);
@@ -1373,7 +1373,7 @@
       card.appendChild(
         el('div', {
           className: 'f1s-empty',
-          text: 'Gap numérico indisponível para o piloto selecionado neste instante.'
+          text: 'No timed gap for the selected driver at this point.'
         })
       );
       return card;
@@ -1402,7 +1402,7 @@
 
     const deltaLabel =
       posDelta === 0
-        ? 'Mantém posição'
+        ? 'Holds position'
         : posDelta > 0
         ? '-' + posDelta + (posDelta === 1 ? ' pos.' : ' pos.')
         : '+' + Math.abs(posDelta) + ' pos.';
@@ -1425,26 +1425,29 @@
         ' (+' +
         fmtSec(rejoinGap - carAhead.gapS, 1) +
         ')'
-      : 'Liderança livre';
+      : 'Clear in the lead';
 
-    let behindText = 'Último do pelotão';
+    let behindText = 'Back of the field';
     if (carBehind) {
       const bAcro = ctx.driverMap.get(carBehind.driver)?.acronym || '#' + carBehind.driver;
       if (carBehind.gapS !== null && !carBehind.isLapped) {
         behindText = bAcro + ' (+' + fmtSec(carBehind.gapS - rejoinGap, 1) + ')';
       } else {
-        behindText = bAcro + (carBehind.gapRaw ? ' (' + carBehind.gapRaw + ')' : ' (retardatário)');
+        const gapLabel = carBehind.gapRaw?.replace(/\b(\d+)\s+VOLTAS?$/i, (_, laps) =>
+          laps + (laps === '1' ? ' lap' : ' laps')
+        );
+        behindText = bAcro + (gapLabel ? ' (' + gapLabel + ')' : ' (lapped)');
       }
     }
 
     card.appendChild(
       el('div', { className: 'f1s-rejoin-neighbors' }, [
         el('div', { className: 'f1s-neighbor' }, [
-          el('span', { className: 'f1s-neighbor-lbl', text: 'Atrás de' }),
+          el('span', { className: 'f1s-neighbor-lbl', text: 'Behind' }),
           el('span', { className: 'f1s-neighbor-val', text: aheadText })
         ]),
         el('div', { className: 'f1s-neighbor' }, [
-          el('span', { className: 'f1s-neighbor-lbl', text: 'À frente de' }),
+          el('span', { className: 'f1s-neighbor-lbl', text: 'Ahead of' }),
           el('span', { className: 'f1s-neighbor-val', text: behindText })
         ])
       ])
@@ -1456,8 +1459,8 @@
   function renderCatchupCard(ctx, snapshot) {
     const card = el('div', { className: 'f1s-subcard' }, [
       el('div', { className: 'f1s-subcard-head' }, [
-        el('h3', { className: 'f1s-subcard-title', text: 'Projeção de Alcance (Catch-up)' }),
-        el('span', { className: 'f1s-meta', text: 'Ritmo limpo (últ. 5v)' })
+        el('h3', { className: 'f1s-subcard-title', text: 'Catch-up Projection' }),
+        el('span', { className: 'f1s-meta', text: 'Clean pace (last 5 laps)' })
       ])
     ]);
 
@@ -1469,7 +1472,7 @@
       card.appendChild(
         el('div', {
           className: 'f1s-catch-status f1s-catch-status--lead',
-          text: 'Piloto na liderança — nenhum carro à frente.'
+          text: 'The selected driver is leading.'
         })
       );
       return card;
@@ -1494,7 +1497,7 @@
         card.appendChild(
           el('div', {
             className: 'f1s-catch-status f1s-catch-status--lead',
-            text: 'Piloto na liderança — nenhum carro à frente.'
+            text: 'The selected driver is leading.'
           })
         );
         return card;
@@ -1513,7 +1516,7 @@
       card.appendChild(
         el('div', {
           className: 'f1s-empty',
-          text: 'Intervalo para o carro à frente indisponível neste instante.'
+          text: 'No interval to the car ahead at this point.'
         })
       );
       return card;
@@ -1529,7 +1532,7 @@
       card.appendChild(
         el('div', {
           className: 'f1s-empty',
-          text: 'Voltas limpas insuficientes para comparar ritmo com ' + aheadAcro + '.'
+          text: 'Too few clean laps to compare pace with ' + aheadAcro + '.'
         })
       );
       return card;
@@ -1537,15 +1540,15 @@
 
     // Positive gainPerLap means selectedDriver is faster than car ahead
     const gainPerLap = aheadPace.avg - drvPace.avg;
-    const paceDiffDisplay = fmtSigned(-gainPerLap, 3) + ' s/v';
+    const paceDiffDisplay = fmtSigned(-gainPerLap, 3) + 's/lap';
 
     card.appendChild(
       el('div', { className: 'f1s-meta' }, [
-        'Alvo: ' +
+        'Target: ' +
           aheadAcro +
-          ' · Intervalo: ' +
+          ' · Interval: ' +
           fmtSec(intervalS, 2) +
-          ' · Delta ritmo: ' +
+          ' · Pace delta: ' +
           paceDiffDisplay
       ])
     );
@@ -1554,7 +1557,7 @@
       card.appendChild(
         el('div', {
           className: 'f1s-catch-status f1s-catch-status--slow',
-          text: 'Ritmo mais lento que o carro à frente (' + paceDiffDisplay + ').'
+          text: 'Slower than the car ahead (' + paceDiffDisplay + ').'
         })
       );
       return card;
@@ -1565,23 +1568,23 @@
 
     const drsText =
       lapsToDrs === 0
-        ? 'Já na zona de DRS'
-        : '~' + lapsToDrs + (lapsToDrs === 1 ? ' volta' : ' voltas');
+        ? 'Already in DRS range'
+        : '~' + lapsToDrs + (lapsToDrs === 1 ? ' lap' : ' laps');
 
-    let overtakeText = '~' + lapsToOvertake + (lapsToOvertake === 1 ? ' volta' : ' voltas');
+    let overtakeText = '~' + lapsToOvertake + (lapsToOvertake === 1 ? ' lap' : ' laps');
     if (ctx.selectedLap !== null && ctx.maxLap > 1) {
       const targetLap = ctx.selectedLap + lapsToOvertake;
-      overtakeText += targetLap <= ctx.maxLap ? ' (V' + targetLap + ')' : ' (após fim)';
+      overtakeText += targetLap <= ctx.maxLap ? ' (L' + targetLap + ')' : ' (after the finish)';
     }
 
     card.appendChild(
       el('div', { className: 'f1s-catch-metrics' }, [
         el('div', { className: 'f1s-neighbor' }, [
-          el('span', { className: 'f1s-neighbor-lbl', text: 'Zona de DRS (< 1,0 s)' }),
+          el('span', { className: 'f1s-neighbor-lbl', text: 'DRS Range (< 1.0s)' }),
           el('span', { className: 'f1s-neighbor-val f1s-gain', text: drsText })
         ]),
         el('div', { className: 'f1s-neighbor' }, [
-          el('span', { className: 'f1s-neighbor-lbl', text: 'Ultrapassagem (0,0 s)' }),
+          el('span', { className: 'f1s-neighbor-lbl', text: 'Overtake (0.0s)' }),
           el('span', { className: 'f1s-neighbor-val f1s-gain', text: overtakeText })
         ])
       ])

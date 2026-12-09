@@ -100,12 +100,12 @@
     const bar = node('div', 'bar', root);
     bar.hidden = Boolean(host.hideControls);
     const timing = node('div', 'timing', bar);
-    node('strong', 'badge', timing, 'AO VIVO · SIMULAÇÃO');
+    node('strong', 'badge', timing, 'LIVE · SIMULATION');
     const timer = node('strong', 'timer', timing), lapRead = node('span', 'lap', timing);
     const status = node('span', 'status', timing);
     status.setAttribute('role', 'status');
     const controls = node('div', 'controls', bar);
-    const play = node('button', 'play', controls, 'Iniciar');
+    const play = node('button', 'play', controls, 'Play');
     play.type = 'button';
     function field(parent, label, tag, cls) {
       const wrap = node('label', 'field', parent);
@@ -117,11 +117,11 @@
       opt.value = value;
       return opt;
     }
-    const speed = field(controls, 'Velocidade', 'select');
+    const speed = field(controls, 'Speed', 'select');
     for (const n of [1,2,4,10]) option(speed, n, n + '×');
-    const goto = field(controls, 'Ir para volta', 'select');
-    for (let n=1; n<=total; n++) option(goto, n, 'V' + n).disabled = !starts.has(n);
-    const pickA = field(controls, 'Piloto A', 'select', 'pick-a');
+    const goto = field(controls, 'Jump to lap', 'select');
+    for (let n=1; n<=total; n++) option(goto, n, 'L' + n).disabled = !starts.has(n);
+    const pickA = field(controls, 'Driver A', 'select', 'pick-a');
     const pickB = field(controls, 'Rival B', 'select', 'pick-b');
     for (const d of drivers) {
       for (const pick of [pickA,pickB]) option(pick, d.number, d.number + ' · ' + (d.acronym || d.name || ''));
@@ -132,8 +132,8 @@
       Object.assign(el, {type:'range', min:0, max, step, value:0});
       return el;
     }
-    const scrub = range('Progresso do feed', duration, 0.1);
-    const delaySlider = range('Atraso da TV', 60, 1);
+    const scrub = range('Feed timeline', duration, 0.1);
+    const delaySlider = range('TV Delay', 60, 1);
     const sync = node('output', 'sync', sliders);
     const body = host.slots?.map && host.slots?.cockpit ? null : node('div', 'body', root);
     const mapParent = host.slots?.map || body;
@@ -144,19 +144,19 @@
     const mapPanel = node('section', 'panel lc-map-panel', mapParent);
     const mapHead = node('div', 'map-head', mapPanel);
     const mapTitleWrap = node('div', 'map-title-wrap', mapHead);
-    node('h3', 'title', mapTitleWrap, 'Mapa ao vivo');
+    node('h3', 'title', mapTitleWrap, 'Live track map');
     if (host.hideControls) mapTitleWrap.append(status);
     const mapTools = node('div', 'map-tools', mapHead);
-    const btnLabels = node('button', 'tool-btn', mapTools, 'Rótulos: Foco');
+    const btnLabels = node('button', 'tool-btn', mapTools, 'Labels: Selected');
     btnLabels.type = 'button';
     btnLabels.setAttribute('aria-pressed', 'false');
-    const btnFollow = node('button', 'tool-btn', mapTools, 'Seguir');
+    const btnFollow = node('button', 'tool-btn', mapTools, 'Follow');
     btnFollow.type = 'button';
     btnFollow.setAttribute('aria-pressed', 'false');
-    const btnExpand3D = node('button', 'tool-btn lc-btn-3d', mapTools, 'Expandir 3D');
+    const btnExpand3D = node('button', 'tool-btn lc-btn-3d', mapTools, 'Expand 3D');
     btnExpand3D.type = 'button';
 
-    const map = svg(mapPanel, 'svg', {class:'lc-map', viewBox:[vb.x,vb.y,vb.w,vb.h].join(' '), 'aria-label':'Circuito e posições dos carros'});
+    const map = svg(mapPanel, 'svg', {class:'lc-map', viewBox:[vb.x,vb.y,vb.w,vb.h].join(' '), 'aria-label':'Circuit and car positions'});
     const ptsStr = track.map(p => p.join(',')).join(' ');
     svg(map, 'polygon', {points: ptsStr, class:'lc-track-casing'});
     svg(map, 'polygon', {points: ptsStr, class:'lc-track-asphalt'});
@@ -214,10 +214,10 @@
     }
     const wind = svg(map,'g',{transform:'translate('+(vb.x+207)+' '+(vb.y+16)+')', class:'lc-wind'});
     const arrow = svg(wind,'path',{d:'M0 5V-5M-3 -2L0 -5L3 -2'});
-    const windText = svg(wind,'title',{},'Vento');
+    const windText = svg(wind,'title',{},'Wind');
     const markers = new Map();
     for (const d of drivers) {
-      const g = svg(map,'g',{class:'lc-car', tabindex:0, role:'button', 'aria-label':'Selecionar '+(d.name || d.acronym || d.number), visibility:'hidden'});
+      const g = svg(map,'g',{class:'lc-car', tabindex:0, role:'button', 'aria-label':'Select '+(d.name || d.acronym || d.number), visibility:'hidden'});
       svg(g,'circle',{r:5.4,class:'lc-halo'});
       const color = String(d.teamColour || '').replace(/^#/,'');
       svg(g,'circle',{r:2.8,fill:/^[a-f\d]{6}$/i.test(color)?'#'+color:'#b3b1b5',class:'lc-dot'});
@@ -230,15 +230,15 @@
 
     const mapFoot = node('div', 'map-foot', mapPanel);
     const secLeg = node('div', 'map-sectors-legend', mapFoot);
-    secLeg.title = 'Limites aproximados por distância';
+    secLeg.title = 'Approximate sector boundaries by distance';
     for (const [lbl, col] of [['S1', '#ff4942'], ['S2', '#38bdf8'], ['S3', '#ffd60a']]) {
       const sp = node('span', 'sec-leg-item', secLeg, lbl);
       sp.style.setProperty('--sec-col', col);
     }
-    node('small', 'map-hint', mapFoot, 'Clique: Piloto A · Shift+clique: Rival B');
+    node('small', 'map-hint', mapFoot, 'Click to select Driver A · Shift-click to select Rival B');
 
     const cockpit = node('section','panel lc-cockpit-panel',cockpitParent);
-    node('h3','title',cockpit,'Cockpit dual');
+    node('h3','title',cockpit,'Dual cockpit');
     const pair = node('div','pair',cockpit);
     function card(role, label) {
       const el = node('article','card',pair);
@@ -255,19 +255,19 @@
         const meter = max ? node('progress','meter',row) : null;
         if (meter) { meter.max=max; meter.setAttribute('aria-label',label); }
         return (v, suffix='') => {
-          value.textContent = v == null ? dash : v+suffix;
+          value.textContent = v == null ? dash : (typeof v === 'number' ? v.toLocaleString('en-US') : v) + suffix;
           if (meter) meter.value = number(v) || 0;
         };
       }
-      return {name, velocity, diff, gear:metric('Marcha'), rpm:metric('RPM',15000),
-        throttle:metric('Acelerador',100), brake:metric('Freio'), tyre:metric('Pneu')};
+      return {name, velocity, diff, gear:metric('Gear'), rpm:metric('RPM',15000),
+        throttle:metric('Throttle',100), brake:metric('Brake'), tyre:metric('Tyre')};
     }
-    const cards = [card('a','Piloto A'),card('b','Rival B')];
-    node('h4','sector-title',cockpit,'Onde perde velocidade');
+    const cards = [card('a','Driver A'),card('b','Rival B')];
+    node('h4','sector-title',cockpit,'Sector comparison');
     const comparison = node('div','comparison',cockpit);
     const table = node('table','sectors',cockpit);
     const head = node('tr','',node('thead','',table));
-    for (const label of ['Setor','Piloto A','Rival B','Δ A − B']) node('th','',head,label);
+    for (const label of ['Sector','Driver A','Rival B','Δ A − B']) node('th','',head,label);
     const tbody=node('tbody','',table);
     const sectorRows=[1,2,3].map(n=>{
       const tr=node('tr','',tbody);
@@ -288,7 +288,7 @@
         if (!dead && cache.get(key)===entry) return host.fetchWindow(key,Math.min(duration,key+60));
       }).then(data=>{
         if (dead || cache.get(key)!==entry) return;
-        if (!data?.cars) throw new Error('Janela sem telemetria');
+        if (!data?.cars) throw new Error('No telemetry in this window');
         entry.cars=data.cars;
         positionCache.clear();
         if (!running) render(performance.now(),true);
@@ -296,7 +296,7 @@
         if (dead || cache.get(key)!==entry) return;
         entry.retry=performance.now()+2000;
         if (key===keyAt(display())) {
-          status.textContent='Telemetria indisponível · tentando novamente';
+          status.textContent='Telemetry unavailable · retrying';
           entry.timer=setTimeout(()=>{
             if (dead || cache.get(key)!==entry || key!==keyAt(display())) return;
             cache.delete(key);
@@ -389,19 +389,19 @@
         const delta=car?.speed!=null && rival?.speed!=null ? Math.round(car.speed-rival.speed) : null;
         c.diff.textContent=delta==null ? dash : (delta>0?'+':'')+delta+' km/h';
         c.gear(car?.gear); c.rpm(car?.rpm); c.throttle(car?.throttle,'%');
-        c.brake(car?.brake==null ? null : car.brake ? 'Acionado' : 'Livre');
+        c.brake(car?.brake==null ? null : car.brake ? 'Applied' : 'Released');
         const stint=stints.get(id)?.find(s=>car?.lap!=null && car.lap>=s.lapStart && (s.lapEnd==null || car.lap<=s.lapEnd));
         const age=number(stint?.tyreAge ?? stint?.tyreAgeAtStart);
-        c.tyre(stint?.compound ? stint.compound+(age!=null?' · '+(age+car.lap-stint.lapStart)+' v':'') : null);
+        c.tyre(stint?.compound ? stint.compound[0].toUpperCase()+stint.compound.slice(1).toLowerCase()+(age!=null?' · '+(age+car.lap-stint.lapStart)+' L':'') : null);
         const list=laps.get(id) || [];
         completed.push(list.findLast(l=>l.end!=null ? l.end<=t : car?.lap!=null && l.n<car.lap));
       });
-      comparison.textContent='Última volta completa · A '+(completed[0]?.n ?? dash)+' / B '+(completed[1]?.n ?? dash);
+      comparison.textContent='Last completed lap · A '+(completed[0]?.n ?? dash)+' / B '+(completed[1]?.n ?? dash);
       sectorRows.forEach(([cellA,cellB,diff],i)=>{
         const times=completed.map(l=>number(l?.sectors?.[i] ?? l?.['s'+(i+1)]));
-        [cellA,cellB].forEach((el,j)=>el.textContent=times[j]>0 ? times[j].toFixed(3)+' s' : dash);
+        [cellA,cellB].forEach((el,j)=>el.textContent=times[j]>0 ? times[j].toFixed(3)+'s' : dash);
         const delta=times.every(v=>v>0) ? Math.round((times[0]-times[1])*1000)/1000 : null;
-        diff.textContent=delta==null ? dash : (delta>0?'+':'')+delta.toFixed(3)+' s';
+        diff.textContent=delta==null ? dash : (delta>0?'+':'')+delta.toFixed(3)+'s';
         diff.className=delta<0?'lc-gain':delta>0?'lc-loss':'';
       });
     }
@@ -411,38 +411,38 @@
     modal.hidden = true;
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
-    modal.setAttribute('aria-label', 'Mapa 3D · ' + (host.circuitName || 'Circuito'));
+    modal.setAttribute('aria-label', '3D track map · ' + (host.circuitName || 'Circuit'));
 
     const canvas3d = node('canvas', '3d-canvas', modal);
     const ctx3d = canvas3d.getContext('2d');
     const hudTL = node('div', '3d-hud lc-3d-hud-tl', modal);
-    node('span', 'badge', hudTL, (host.circuitName || 'CIRCUITO').toUpperCase() + ' 3D · AO VIVO');
-    const hudClock = node('strong', '3d-clock', hudTL, '00:00 · V1/' + total);
-    const hudPlay = node('button', '3d-btn lc-3d-play', hudTL, 'Iniciar');
+    node('span', 'badge', hudTL, (host.circuitName || 'CIRCUIT').toUpperCase() + ' 3D · LIVE');
+    const hudClock = node('strong', '3d-clock', hudTL, '00:00 · L1/' + total);
+    const hudPlay = node('button', '3d-btn lc-3d-play', hudTL, 'Play');
     hudPlay.type = 'button';
     const hudSpeed = node('select', '3d-select', hudTL);
-    hudSpeed.setAttribute('aria-label', 'Velocidade 3D');
+    hudSpeed.setAttribute('aria-label', '3D playback speed');
     for (const n of [1, 2, 4, 10]) option(hudSpeed, n, n + '×');
 
     const hudTR = node('div', '3d-hud lc-3d-hud-tr', modal);
     const camButtons = {};
-    for (const [mode, label] of [['free', '3D Livre'], ['follow', 'Seguir A'], ['top', 'Topo 2D']]) {
+    for (const [mode, label] of [['free', 'Free camera'], ['follow', 'Follow A'], ['top', '2D overhead']]) {
       const btn = node('button', '3d-btn', hudTR, label);
       btn.type = 'button';
       btn.setAttribute('aria-pressed', String(mode === 'free'));
       btn.addEventListener('click', () => setCamMode(mode));
       camButtons[mode] = btn;
     }
-    const hudLabels = node('button', '3d-btn', hudTR, 'Rótulos: Foco');
+    const hudLabels = node('button', '3d-btn', hudTR, 'Labels: Selected');
     hudLabels.type = 'button';
-    const hudReset = node('button', '3d-btn', hudTR, 'Resetar');
+    const hudReset = node('button', '3d-btn', hudTR, 'Reset');
     hudReset.type = 'button';
-    const hudClose = node('button', '3d-btn lc-3d-close', hudTR, 'Fechar (Esc)');
+    const hudClose = node('button', '3d-btn lc-3d-close', hudTR, 'Close (Esc)');
     hudClose.type = 'button';
 
     const hudBL = node('div', '3d-hud lc-3d-hud-bl', modal);
     const hudDuel = node('div', '3d-duel', hudBL, '—');
-    node('small', '3d-tip', hudBL, 'Arraste para girar · Scroll para zoom · Clique duplo reseta · Esc fecha');
+    node('small', '3d-tip', hudBL, 'Drag to rotate · Scroll to zoom · Double-click to reset · Esc to close');
 
     const cam = { yaw: -0.45, pitch: 0.92, zoom: 1.15, targetX: 0, targetY: 0, mode: 'free' };
     const elevation = f => Math.sin(f * Math.PI * 4) * 1.6 + Math.cos(f * Math.PI * 2) * 1.1;
@@ -492,7 +492,7 @@
 
     function toggleLabels() {
       labelMode = labelMode === 'focus' ? 'all' : 'focus';
-      const txt = labelMode === 'all' ? 'Rótulos: Todos' : 'Rótulos: Foco';
+      const txt = labelMode === 'all' ? 'Labels: All' : 'Labels: Selected';
       btnLabels.textContent = txt;
       hudLabels.textContent = txt;
       btnLabels.setAttribute('aria-pressed', String(labelMode === 'all'));
@@ -659,7 +659,7 @@
         ctx3d.fillText(String(c.n), p.sx, p.sy);
       }
 
-      // Update trails for Piloto A & Rival B
+      // Update trails for Driver A & Rival B
       if (Math.abs(t - lastTrailTime) > 0.18) {
         lastTrailTime = t;
         for (const id of [a, b]) {
@@ -736,16 +736,16 @@
       }
 
       // Sync HUD text
-      hudClock.textContent = clock(t) + ' · V' + currentLap + '/' + total;
-      hudPlay.textContent = running ? 'Pausar' : 'Iniciar';
+      hudClock.textContent = clock(t) + ' · L' + currentLap + '/' + total;
+      hudPlay.textContent = running ? 'Pause' : 'Play';
       const telemetryA = state[a], telemetryB = state[b];
       const sA = telemetryA?.speed != null ? Math.round(telemetryA.speed) : dash;
       const sB = telemetryB?.speed != null ? Math.round(telemetryB.speed) : dash;
       const dA = drivers.find(d => d.number === a), dB = drivers.find(d => d.number === b);
       const diffV = telemetryA?.speed != null && telemetryB?.speed != null ? Math.round(telemetryA.speed - telemetryB.speed) : null;
       hudDuel.textContent =
-        (dA?.acronym || a) + ' ' + sA + ' km/h (M' + (telemetryA?.gear ?? dash) + ')  ×  ' +
-        (dB?.acronym || b) + ' ' + sB + ' km/h (M' + (telemetryB?.gear ?? dash) + ')' +
+        (dA?.acronym || a) + ' ' + sA + ' km/h (G' + (telemetryA?.gear ?? dash) + ')  ×  ' +
+        (dB?.acronym || b) + ' ' + sB + ' km/h (G' + (telemetryB?.gear ?? dash) + ')' +
         (diffV != null ? '  ·  Δ ' + (diffV > 0 ? '+' : '') + diffV + ' km/h' : '');
     }
 
@@ -805,16 +805,16 @@
       if (modalOpen) draw3DScene(carPositions3D, state, t, leaderId, lap);
       if (!tick) return;
       lastTick=now;
-      timer.textContent=clock(t); lapRead.textContent='Volta '+lap+'/'+total;
-      sync.textContent='Feed: '+clock(raw)+' · Tela (TV -'+delay+'s): '+clock(t);
+      timer.textContent=clock(t); lapRead.textContent='Lap '+lap+'/'+total;
+      sync.textContent='Feed: '+clock(raw)+' · Screen (TV -'+delay+'s): '+clock(t);
       scrub.value=raw; goto.value=lap;
-      delaySlider.setAttribute('aria-valuetext',delay+' segundos');
+      delaySlider.setAttribute('aria-valuetext',delay+' seconds');
       scrub.setAttribute('aria-valuetext',clock(raw));
-      status.textContent=cache.get(key)?.cars ? '' : cache.get(key)?.retry ? 'Telemetria indisponível · tentando novamente' : 'Carregando telemetria';
+      status.textContent=cache.get(key)?.cars ? '' : cache.get(key)?.retry ? 'Telemetry unavailable · retrying' : 'Loading telemetry';
       const w=weather[upper(weather,t,r=>r.t)-1];
       const dir=number(w?.windDirection);
       wind.setAttribute('visibility',dir==null?'hidden':'visible');
-      if (dir!=null) { arrow.setAttribute('transform','rotate('+dir+')'); windText.textContent='Direção do vento: '+dir+'°'; }
+      if (dir!=null) { arrow.setAttribute('transform','rotate('+dir+')'); windText.textContent='Wind direction: '+dir+'°'; }
       updateCockpit(state,t);
       host.onTick?.({displayTimeS:t,rawTimeS:raw,tvDelayS:delay,currentLap:lap,driverA:a,driverB:b,carsState:state});
     }
@@ -840,9 +840,9 @@
 
     function pause() {
       running=false; cancelAnimationFrame(frame);
-      play.textContent='Iniciar';
+      play.textContent='Play';
       play.setAttribute('aria-pressed','false');
-      hudPlay.textContent='Iniciar';
+      hudPlay.textContent='Play';
     }
     function animate(now) {
       if (!running || dead) return;
@@ -856,8 +856,8 @@
       if (running || dead) return;
       if (raw>=duration) raw=0;
       running=true; last=performance.now();
-      play.textContent='Pausar'; play.setAttribute('aria-pressed','true');
-      hudPlay.textContent='Pausar';
+      play.textContent='Pause'; play.setAttribute('aria-pressed','true');
+      hudPlay.textContent='Pause';
       frame=requestAnimationFrame(animate);
     }
     function togglePlay() {
